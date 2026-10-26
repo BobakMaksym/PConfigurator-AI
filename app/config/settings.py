@@ -10,6 +10,13 @@ class Settings(BaseSettings):
         case_sensitive=True,
     )
 
+    # API
+    PROJECT_NAME: str
+
+    HOST: str
+    PORT: int
+    DEBUG: bool
+
     # Database
     DATABASE_URL: str
 
