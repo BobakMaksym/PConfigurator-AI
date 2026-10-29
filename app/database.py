@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import (
     AsyncSession,
 )
 
-from config.settings import settings
+from app.config.settings import settings
 
 
 class IsoLvlEnum(StrEnum):
