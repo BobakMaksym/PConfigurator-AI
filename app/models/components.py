@@ -8,11 +8,12 @@ from app.models import BaseModel
 class BaseComponentModel(BaseModel):
     __abstract__ = True
 
-    manufacturer: Mapped[str] = mapped_column(index=True)
-    model: Mapped[str] = mapped_column(index=True)
+    manufacturer: Mapped[str] = mapped_column(index=True, sort_order=-99)
+    model: Mapped[str] = mapped_column(index=True, sort_order=-98)
     extra_data: Mapped[dict[str, str | int | bool]] = mapped_column(
         JSONB,
         server_default=text("'{}'::jsonb"),
+        sort_order=100
     )
 
 
@@ -68,21 +69,15 @@ class PsuModel(BaseComponentModel):
     form_factor: Mapped[str]
     power: Mapped[int]
     mb_and_cpu_powersupply: Mapped[str]
-    efficiency: Mapped[int | None]
-    plus_12v: Mapped[int | None]
     pci_e_8pin_6_2: Mapped[int | None]
     pci_e_16pin: Mapped[int | None]
     pci_e_6pin: Mapped[int | None]
     pci_e_8pin: Mapped[int | None]
+    plus_12v: Mapped[int | None]
+    dimensions: Mapped[str | None]
+    efficiency: Mapped[int | None]
     cable_system: Mapped[str | None]
     certification: Mapped[str | None]
-    cooling_system: Mapped[str | None]
-    fan_bearing: Mapped[str | None]
-    manufacturers_warranty: Mapped[int | None]
-    dimensions: Mapped[str | None]
-    over_voltage_protection_ovp: Mapped[bool | None]
-    over_power_protection_opp: Mapped[bool | None]
-    short_circuit_protection: Mapped[bool | None]
 
 
 class SsdModel(BaseComponentModel):

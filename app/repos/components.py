@@ -23,18 +23,18 @@ class BaseComponentRepo:
     async def get(self, id: int):
         return await self.session.get(self.model, id)
 
-    async def filter(self, **specs: dict[str, Any]):
+    async def filter(self, **specs: Any):
         query = select(self.model).where(**specs)
         return query
 
-    async def create(self, flush: bool = False, **specs: dict[str, Any]):
+    async def create(self, flush: bool = False, **specs: Any):
         component = self.model(**specs)
         self.session.add(component)
         if flush:
             await self.session.flush()
         return component
 
-    async def update(self, id: int, **specs: dict[str, Any]):
+    async def update(self, id: int, **specs: Any):
         return await self.session.scalar(
             update(self.model)
             .where(self.model.id == id)
