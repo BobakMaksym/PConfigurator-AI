@@ -40,9 +40,13 @@ class ConfigurationValidator:
 
         for rule in self._rules:
             result = evaluate(rule.expression, configuration)
-            if result is False:
+            if result is True:
+                continue
+            elif result is False:
                 errors.append(ValidationError(rule.code, rule.error_message))
-            elif result is not True:
+            elif result is MISSING:
+                pending.append(rule.code)
+            else:
                 raise TypeError(
                     f"Rule {rule.code!r} must evaluate to True, False, or MISSING"
                 )
