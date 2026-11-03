@@ -48,28 +48,28 @@ RULES: list[Rule] = [
         ),
         error_message="Тип RAM не збігається з типом материнської плати",
     ),
-    Rule(
-        code="psu_power_sufficiency",
-        expression=GreaterOrEqual(
-            Field("psu", "power"),
-            Multiply(
-                Constant(1.2),
-                Add(
-                    Coalesce(
-                        Field("cpu", "tdp_max"),
-                        Field("cpu", "tdp_base"),
-                        Constant(0),
-                    ),
-                    Coalesce(
-                        Field("gpu", "power_consumption"),
-                        Constant(0),
-                    ),
-                    Constant(80),  # estimated motherboard consumption, W
-                ),
-            ),
-        ),
-        error_message="Недостатня потужність БЖ для вибраних компонентів",
-    ),
+    # Rule(
+    #     code="psu_power_sufficiency",
+    #     expression=GreaterOrEqual(
+    #         Field("psu", "power"),
+    #         Multiply(
+    #             Constant(1.2),
+    #             Add(
+    #                 Coalesce(
+    #                     Field("cpu", "tdp_max"),
+    #                     Field("cpu", "tdp_base"),
+    #                     Constant(0),
+    #                 ),
+    #                 Coalesce(
+    #                     Field("gpu", "power_consumption"),
+    #                     Constant(0),
+    #                 ),
+    #                 Constant(80),  # estimated motherboard consumption, W
+    #             ),
+    #         ),
+    #     ),
+    #     error_message="Недостатня потужність БЖ для вибраних компонентів",
+    # ),
 ]
 
 

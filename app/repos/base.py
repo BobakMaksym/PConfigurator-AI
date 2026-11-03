@@ -10,10 +10,13 @@ class BaseRepo:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get(self, id: int):
-        stmt = select(self.model).where(self.model.id == id)
+    async def get_by_id(self, id: int, **specs: Any):
+        stmt = select(self.model).where(
+            self.model.id == id,
+            *(getattr(self.model, field) == value for field, value in specs.items()),
+        )
         result = await self.session.execute(stmt)
-        return result.scalar_one_or_none()
+        return result.scalar_one()
 
     async def filter(self, **specs: Any):
         stmt = select(self.model).where(

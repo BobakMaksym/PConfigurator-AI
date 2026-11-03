@@ -9,5 +9,6 @@ graphify-out/
 
 # Virtual environments
 .venv
+tmp
 
 .env
