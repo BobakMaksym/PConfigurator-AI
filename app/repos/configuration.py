@@ -10,21 +10,31 @@ from app.repos.base import BaseRepo
 class ConfigurationRepo(BaseRepo):
     model = BuildModel
 
+    def _with_components(self, stmt):
+        return stmt.options(
+            selectinload(BuildModel.cpu),
+            selectinload(BuildModel.gpu),
+            selectinload(BuildModel.ram),
+            selectinload(BuildModel.motherboard),
+            selectinload(BuildModel.psu),
+            selectinload(BuildModel.ssd),
+        )
+
+    async def get_by_id(self, id: int, **specs: Any) -> BuildModel | None:
+        stmt = select(BuildModel).where(
+            BuildModel.id == id,
+            *(getattr(BuildModel, field) == value for field, value in specs.items()),
+        )
+        result = await self.session.execute(self._with_components(stmt))
+        return result.scalar_one_or_none()
+
     async def update(self, id: int, **specs: Any) -> BuildModel | None:
         updated = await super().update(id, **specs)
         if updated is None:
             return None
 
-        stmt = (
+        stmt = self._with_components(
             select(BuildModel)
-            .options(
-                selectinload(BuildModel.cpu),
-                selectinload(BuildModel.gpu),
-                selectinload(BuildModel.ram),
-                selectinload(BuildModel.motherboard),
-                selectinload(BuildModel.psu),
-                selectinload(BuildModel.ssd),
-            )
             .where(BuildModel.id == id)
             .execution_options(populate_existing=True)
         )

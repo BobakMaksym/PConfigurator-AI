@@ -1,6 +1,7 @@
 from copy import deepcopy
 from typing import TypedDict
 
+from app.exception import NotFoundError, AccessDeniedError
 from app.repos.configuration import ConfigurationRepo
 from app.repos.user import UserRepo
 from app.rules_engine.rule_set import RULES
@@ -28,44 +29,42 @@ def set_none_if_minus_one_helper(conf_upd_dict: ConfigUpdDict):
 
 
 class ConfigurationService:
-    def __init__(self, conf_repo: ConfigurationRepo, user_repo: UserRepo) -> None:
+    def __init__(
+        self,
+        conf_repo: ConfigurationRepo,
+        user_repo: UserRepo | None = None,
+    ) -> None:
         self.conf_repo = conf_repo
         self.user_repo = user_repo
 
-    async def get(self, id: int):
-        config = await self.conf_repo.get_by_id(id=id)
-        return config
+    async def get(self, id: int, user_id: int):
+        conf = await self.conf_repo.get_by_id(id=id, user_id=user_id)
+        if conf is None:
+            raise NotFoundError(f"Configuration id={id} not found")
+
+        conf.errors = config_validator.validate(conf).errors
+        return BuildRead.model_validate(conf)
 
     async def create(self, user_id: int) -> int:
         config = await self.conf_repo.create(user_id=user_id)
         return config.id
 
     async def update(self, id: int, user_id: int, conf_upd_dict: ConfigUpdDict):
-        try:
-            conf = await self.conf_repo.get_by_id(id=id, user_id=user_id)
-        except Exception as e:
-            err = (
-                f"User id={user_id} or Configuration id={id} doesn't exists "
-                "or User doesn't have permissions for updating this configuration"
-            )
-            raise Exception(err, e)
+        conf = await self.conf_repo.get_by_id(id=id, user_id=user_id)
+        if conf is None:
+            raise NotFoundError(f"Configuration id={id} not found")
 
         conf_upd_dict = set_none_if_minus_one_helper(conf_upd_dict)
         conf = await self.conf_repo.update(id=id, **conf_upd_dict)
 
         conf.errors = config_validator.validate(conf).errors
 
-        build_response = BuildRead.model_validate(conf)
-        return build_response
+        return BuildRead.model_validate(conf)
 
     async def delete(self, id: int, user_id: int) -> int:
         conf = await self.conf_repo.get_by_id(id=id, user_id=user_id)
-        if not conf:
-            err = (
-                f"User id={user_id} or Configuration id={id} doesn't exists"
-                "or User doesn't have permissions for updating this configuration"
-            )
-            raise Exception(err)
+        if conf is None:
+            raise NotFoundError(f"Configuration id={id} not found")
 
-        ids = await self.conf_repo.delete(id)
-        return ids
+        id = await self.conf_repo.delete(id)
+        return id
