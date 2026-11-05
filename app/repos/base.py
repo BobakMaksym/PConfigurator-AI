@@ -1,4 +1,4 @@
-from typing import Any, Type
+from typing import Any
 
 from fastapi_filter.contrib.sqlalchemy import Filter
 from sqlalchemy import delete, insert, select, update
@@ -14,10 +14,10 @@ class BaseRepo:
     def __init__(
         self,
         session: AsyncSession,
-        paginator: Type[BasePaginator] = LimitOffsetPaginator,
+        paginator: BasePaginator = LimitOffsetPaginator(),
     ):
         self.session = session
-        self.paginator = paginator()
+        self.paginator = paginator
 
     async def get_paginated_results(
         self,
