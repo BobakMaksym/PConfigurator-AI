@@ -25,13 +25,14 @@ def get_user() -> int:
 @router.get("/", response_model=BuildRead)
 async def get_configuration(
     config_id: int,
+    user_id: Annotated[int, Depends(get_user)],
     session: Session,
 ):
     conf_repo = ConfigurationRepo(session)
     conf_service = ConfigurationService(conf_repo)
 
     try:
-        config = await conf_service.get(id=config_id)
+        config = await conf_service.get(id=config_id, user_id=user_id)
         return config
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=e.msg)
@@ -39,7 +40,7 @@ async def get_configuration(
 
 @router.post("/", response_model=int)
 async def create_configuration(
-    user_id: Annotated[int, get_user],
+    user_id: Annotated[int, Depends(get_user)],
     session: Session,
 ):
     conf_repo = ConfigurationRepo(session)
