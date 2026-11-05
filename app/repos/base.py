@@ -1,14 +1,34 @@
-from typing import Any
+from typing import Any, Type
 
+from fastapi_filter.contrib.sqlalchemy import Filter
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.pagination import BasePaginator, LimitOffsetPaginator
 
 
 class BaseRepo:
     model: Any
+    filter_class: type[Filter] | None = None
 
-    def __init__(self, session: AsyncSession):
+    def __init__(
+        self,
+        session: AsyncSession,
+        paginator: Type[BasePaginator] = LimitOffsetPaginator,
+    ):
         self.session = session
+        self.paginator = paginator()
+
+    async def get_paginated_results(
+        self,
+        filters: Filter | None = None,
+    ):
+        stmt = select(self.model)
+        if filters is not None:
+            stmt = filters.sort(filters.filter(stmt))
+        stmt = self.paginator.apply(stmt, self.model)
+        result = await self.session.execute(stmt)
+        return result.scalars().all()
 
     async def get_by_id(self, id: int, **specs: Any):
         stmt = select(self.model).where(

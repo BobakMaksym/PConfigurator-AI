@@ -2,6 +2,14 @@ from typing import Any, Type
 
 from sqlalchemy import delete, insert, select, update
 
+from app.filters.components import (
+    CpuFilter,
+    GpuFilter,
+    RamFilter,
+    MotherboardFilter,
+    PsuFilter,
+    SsdFilter,
+)
 from app.models import (
     CpuModel,
     GpuModel,
@@ -35,23 +43,29 @@ class BaseComponentRepo(BaseRepo):
 
 class CpuRepo(BaseComponentRepo):
     model = CpuModel
+    filter_class = CpuFilter
 
 
 class GpuRepo(BaseComponentRepo):
     model = GpuModel
+    filter_class = GpuFilter
 
 
 class RamRepo(BaseComponentRepo):
     model = RamModel
+    filter_class = RamFilter
 
 
 class MbRepo(BaseComponentRepo):
     model = MotherboardModel
+    filter_class = MotherboardFilter
 
 
 class PsuRepo(BaseComponentRepo):
     model = PsuModel
+    filter_class = PsuFilter
 
 
 class SsdRepo(BaseComponentRepo):
     model = SsdModel
+    filter_class = SsdFilter

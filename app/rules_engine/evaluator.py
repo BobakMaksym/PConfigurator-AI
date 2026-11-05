@@ -18,7 +18,7 @@ from app.rules_engine.expressions import (
     ValueExpr,
 )
 
-MISSING = sentinel("MISSING")
+MISSING = object()
 
 
 def evaluate(expr: ValueExpr | Predicate, build: object) -> object:
