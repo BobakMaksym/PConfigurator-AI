@@ -1,11 +1,10 @@
-"""Compile compatibility expressions into SQLAlchemy WHERE conditions."""
+"""Compile compatibility rules to SQLAlchemy field-to-value conditions."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Iterable
 
-from sqlalchemy import and_, false, func, literal, not_, null, or_
+from sqlalchemy import and_, false, literal, not_, null, or_
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -18,25 +17,21 @@ from app.models.components import (
     RamModel,
     SsdModel,
 )
+from app.rules_engine.compiler_common import numeric_comparison, references_target
 from app.rules_engine.domain import Configuration
 from app.rules_engine.evaluator import MISSING, evaluate
 from app.rules_engine.expressions import (
-    Add,
     And,
-    Coalesce,
-    Constant,
     Contains,
     Equal,
     Field,
     GreaterOrEqual,
-    Multiply,
     Not,
     Or,
     Predicate,
     ValueExpr,
 )
 from app.rules_engine.rule import Rule
-
 
 _TARGET_MODELS: dict[str, type[BaseComponentModel]] = {
     "cpu": CpuModel,
@@ -48,91 +43,30 @@ _TARGET_MODELS: dict[str, type[BaseComponentModel]] = {
 }
 
 
-@dataclass(frozen=True)
-class _CompiledValue:
-    sql: ColumnElement
-    known_value: object = MISSING
-    missing: bool = False
+def _column(model: type[BaseComponentModel], name: str) -> ColumnElement:
+    if not hasattr(model, name):
+        raise ValueError(f"{model.__name__} has no field {name!r}")
+    return getattr(model, name)
 
 
-def _references_target(expr: ValueExpr | Predicate, target: str) -> bool:
-    if isinstance(expr, Field):
-        return expr.component == target
-    if isinstance(expr, Constant):
-        return False
-    if isinstance(expr, Add):
-        return any(_references_target(term, target) for term in expr.terms)
-    if isinstance(expr, Multiply):
-        return _references_target(expr.left, target) or _references_target(
-            expr.right, target
-        )
-    if isinstance(expr, Coalesce):
-        return any(_references_target(option, target) for option in expr.options)
-    if isinstance(expr, (Equal, GreaterOrEqual, Contains)):
-        return _references_target(expr.left, target) or _references_target(
-            expr.right, target
-        )
-    if isinstance(expr, (And, Or)):
-        return any(_references_target(part, target) for part in expr.predicates)
-    if isinstance(expr, Not):
-        return _references_target(expr.predicate, target)
-    raise TypeError(f"Unsupported expression type: {type(expr).__name__}")
-
-
-def _compile_value(
+def _value(
     expr: ValueExpr,
     *,
     target: str,
     model: type[BaseComponentModel],
     configuration: Configuration,
-) -> _CompiledValue:
-    # Resolve subtrees that do not use the searched component in Python.
-    if not _references_target(expr, target):
+) -> tuple[ColumnElement, object]:
+    if not references_target(expr, target):
         value = evaluate(expr, configuration)
-        if value is MISSING or value is None:
-            return _CompiledValue(null(), missing=True)
+        if value is MISSING:
+            return null(), MISSING
         if isinstance(value, (list, tuple, set, frozenset, dict)):
             json_value = list(value) if not isinstance(value, (list, dict)) else value
-            return _CompiledValue(
-                literal(json_value, type_=JSONB()), known_value=value
-            )
-        return _CompiledValue(literal(value), known_value=value)
-
+            return literal(json_value, type_=JSONB()), value
+        return literal(value), value
     if isinstance(expr, Field):
-        if not hasattr(model, expr.name):
-            raise ValueError(f"{model.__name__} has no field {expr.name!r}")
-        return _CompiledValue(getattr(model, expr.name))
-
-    if isinstance(expr, Add):
-        parts = [
-            _compile_value(term, target=target, model=model, configuration=configuration)
-            for term in expr.terms
-        ]
-        if any(part.missing for part in parts):
-            return _CompiledValue(null(), missing=True)
-        return _CompiledValue(sum((part.sql for part in parts), literal(0)))
-
-    if isinstance(expr, Multiply):
-        left = _compile_value(
-            expr.left, target=target, model=model, configuration=configuration
-        )
-        right = _compile_value(
-            expr.right, target=target, model=model, configuration=configuration
-        )
-        if left.missing or right.missing:
-            return _CompiledValue(null(), missing=True)
-        return _CompiledValue(left.sql * right.sql)
-
-    if isinstance(expr, Coalesce):
-        options = [
-            _compile_value(option, target=target, model=model, configuration=configuration)
-            for option in expr.options
-        ]
-        if all(option.missing for option in options):
-            return _CompiledValue(null(), missing=True)
-        return _CompiledValue(func.coalesce(*(option.sql for option in options)))
-
-    raise TypeError(f"Unsupported value expression type: {type(expr).__name__}")
+        return _column(model, expr.name), MISSING
+    raise TypeError("Candidate arithmetic must be resolved in Python before querying")
 
 
 def _compile_predicate(
@@ -142,34 +76,47 @@ def _compile_predicate(
     model: type[BaseComponentModel],
     configuration: Configuration,
 ) -> ColumnElement[bool]:
-    if not _references_target(expr, target):
+    if not references_target(expr, target):
         result = evaluate(expr, configuration)
         return null() if result is MISSING else literal(result)
 
-    if isinstance(expr, (Equal, GreaterOrEqual, Contains)):
-        left = _compile_value(
+    if isinstance(expr, GreaterOrEqual):
+        comparison = numeric_comparison(expr, target, configuration)
+        if comparison is MISSING:
+            return null()
+        if isinstance(comparison, bool):
+            return literal(comparison)
+        column = _column(model, comparison.field)
+        return (
+            column >= comparison.value
+            if comparison.operator == "gte"
+            else column <= comparison.value
+        )
+
+    if isinstance(expr, (Equal, Contains)):
+        left_target = references_target(expr.left, target)
+        right_target = references_target(expr.right, target)
+        if left_target == right_target:
+            raise TypeError("Comparison needs exactly one candidate field")
+        left, left_value = _value(
             expr.left, target=target, model=model, configuration=configuration
         )
-        right = _compile_value(
+        right, right_value = _value(
             expr.right, target=target, model=model, configuration=configuration
         )
-        if left.missing or right.missing:
+        if (left_target and right_value is MISSING) or (
+            right_target and left_value is MISSING
+        ):
             return null()
         if isinstance(expr, Equal):
-            return left.sql == right.sql
-        if isinstance(expr, GreaterOrEqual):
-            return left.sql >= right.sql
-
-        if left.known_value is not MISSING:
-            if not isinstance(left.known_value, (list, tuple, set, frozenset, dict)):
-                raise TypeError("Contains needs a collection on the left")
-            return right.sql.in_(list(left.known_value))
-
-        if not isinstance(left.sql.type, JSONB):
-            raise TypeError("Contains needs a JSONB field on the left")
-        if right.known_value is not MISSING:
-            return left.sql.contains([right.known_value])
-        return left.sql.has_key(right.sql)
+            return left == right
+        if left_target:
+            if not isinstance(left.type, JSONB):
+                raise TypeError("Contains needs a JSONB field on the left")
+            return left.contains([right_value])
+        if not isinstance(left_value, (list, tuple, set, frozenset, dict)):
+            raise TypeError("Contains needs a collection on the left")
+        return right.in_(list(left_value))
 
     if isinstance(expr, And):
         return and_(
@@ -195,7 +142,6 @@ def _compile_predicate(
                 expr.predicate, target=target, model=model, configuration=configuration
             )
         )
-
     raise TypeError(f"Unsupported predicate type: {type(expr).__name__}")
 
 
@@ -206,19 +152,12 @@ def compile_sql(
     model: type[BaseComponentModel],
     configuration: Configuration,
 ) -> ColumnElement[bool]:
-    """Return a WHERE condition that excludes only known incompatibilities.
-
-    SQL NULL represents a rule that cannot yet be evaluated. ``IS NOT FALSE``
-    keeps such candidates, matching the evaluator's MISSING result.
-    The searched component is always read from ``model``, even if an old
-    component is present in ``configuration``.
-    """
+    """Exclude only known incompatibilities; missing data remains eligible."""
     expected_model = _TARGET_MODELS.get(target)
     if expected_model is None:
         raise ValueError(f"Unknown component type: {target!r}")
     if model is not expected_model:
         raise ValueError(f"Target {target!r} requires model {expected_model.__name__}")
-
     predicate = _compile_predicate(
         expression, target=target, model=model, configuration=configuration
     )
@@ -235,13 +174,10 @@ def compile_sql_conditions(
     """Compile only rules that involve the searched component."""
     return tuple(
         compile_sql(
-            rule.expression,
-            target=target,
-            model=model,
-            configuration=configuration,
+            rule.expression, target=target, model=model, configuration=configuration
         )
         for rule in rules
-        if _references_target(rule.expression, target)
+        if references_target(rule.expression, target)
     )
 
 

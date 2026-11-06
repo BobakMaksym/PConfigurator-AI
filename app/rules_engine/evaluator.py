@@ -6,7 +6,6 @@ from app.rules_engine.expressions import (
     Add,
     And,
     Constant,
-    Coalesce,
     Contains,
     Equal,
     Field,
@@ -50,13 +49,6 @@ def evaluate(expr: ValueExpr | Predicate, build: object) -> object:
         if left is MISSING or right is MISSING:
             return MISSING
         return left * right
-
-    if isinstance(expr, Coalesce):
-        for option in expr.options:
-            value = evaluate(option, build)
-            if value is not MISSING and value is not None:
-                return value
-        return MISSING
 
     if isinstance(expr, (Equal, GreaterOrEqual, Contains)):
         left = evaluate(expr.left, build)

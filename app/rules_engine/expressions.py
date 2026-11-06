@@ -44,18 +44,6 @@ class Multiply:
     right: ValueExpr
 
 
-@dataclass(frozen=True, slots=True, init=False)
-class Coalesce:
-    """Use the first available value, including a fallback constant."""
-
-    options: tuple[ValueExpr, ...]
-
-    def __init__(self, *options: ValueExpr) -> None:
-        if len(options) < 2:
-            raise ValueError("Coalesce requires at least two options")
-        object.__setattr__(self, "options", options)
-
-
 @dataclass(frozen=True, slots=True)
 class Equal:
     left: ValueExpr
@@ -105,7 +93,7 @@ class Not:
     predicate: Predicate
 
 
-ValueExpr: TypeAlias = Field | Constant | Add | Multiply | Coalesce
+ValueExpr: TypeAlias = Field | Constant | Add | Multiply
 Predicate: TypeAlias = Equal | GreaterOrEqual | Contains | And | Or | Not
 
 
@@ -115,7 +103,6 @@ __all__ = [
     "Constant",
     "Add",
     "Multiply",
-    "Coalesce",
     "Predicate",
     "Equal",
     "GreaterOrEqual",

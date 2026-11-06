@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from app.rules_engine.expressions import (
     Add,
-    Coalesce,
     Constant,
     Contains,
     Equal,
@@ -13,7 +12,6 @@ from app.rules_engine.expressions import (
     Multiply,
 )
 from app.rules_engine.rule import Rule
-
 
 RULES: list[Rule] = [
     Rule(
@@ -55,15 +53,8 @@ RULES: list[Rule] = [
             Multiply(
                 Constant(1.2),
                 Add(
-                    Coalesce(
-                        Field("cpu", "tdp_max"),
-                        Field("cpu", "tdp_base"),
-                        Constant(0),
-                    ),
-                    Coalesce(
-                        Field("gpu", "power_consumption"),
-                        Constant(0),
-                    ),
+                    Field("cpu", "tdp_max"),
+                    Field("gpu", "power_consumption"),
                     Constant(80),  # estimated motherboard consumption, W
                 ),
             ),
