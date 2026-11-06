@@ -7,8 +7,18 @@ from dataclasses import dataclass
 from app.rules_engine.domain import Configuration
 from app.rules_engine.evaluator import MISSING, evaluate
 from app.rules_engine.expressions import (
-    Add, And, Constant, Contains, Equal, Field, GreaterOrEqual,
-    Multiply, Not, Or, Predicate, ValueExpr,
+    Add,
+    And,
+    Constant,
+    Contains,
+    Equal,
+    Field,
+    GreaterOrEqual,
+    Multiply,
+    Not,
+    Or,
+    Predicate,
+    ValueExpr,
 )
 
 
@@ -20,9 +30,13 @@ def references_target(expr: ValueExpr | Predicate, target: str) -> bool:
     if isinstance(expr, Add):
         return any(references_target(term, target) for term in expr.terms)
     if isinstance(expr, Multiply):
-        return references_target(expr.left, target) or references_target(expr.right, target)
+        return references_target(expr.left, target) or references_target(
+            expr.right, target
+        )
     if isinstance(expr, (Equal, GreaterOrEqual, Contains)):
-        return references_target(expr.left, target) or references_target(expr.right, target)
+        return references_target(expr.left, target) or references_target(
+            expr.right, target
+        )
     if isinstance(expr, (And, Or)):
         return any(references_target(part, target) for part in expr.predicates)
     if isinstance(expr, Not):
@@ -44,7 +58,9 @@ class _LinearValue:
     offset: float
 
 
-def _numeric_value(expr: ValueExpr, target: str, configuration: Configuration) -> _LinearValue | object:
+def _numeric_value(
+    expr: ValueExpr, target: str, configuration: Configuration
+) -> _LinearValue | object:
     if not references_target(expr, target):
         value = evaluate(expr, configuration)
         if value is MISSING or value is None:

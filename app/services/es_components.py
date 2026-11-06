@@ -12,9 +12,8 @@ from app.filters.es_components import (
 )
 from app.repos.configuration import ConfigurationRepo
 from app.repos.es_components import ElasticsearchComponentRepo
-from app.rules_engine.model_adapter import configuration_from_models
 from app.rules_engine.rule_set import RULES
-from app.rules_engine.es_compiler import compile_es_conditions
+from app.rules_engine.compilers.elasticsearch import compile_es_conditions
 
 
 class ComponentSearchRequest(BaseModel):
@@ -49,19 +48,8 @@ class ElasticsearchComponentService:
                 raise NotFoundError(
                     f"Configuration id={request.configuration_id} not found"
                 )
-            configuration = configuration_from_models(
-                cpu=build.cpu,
-                gpu=build.gpu,
-                ram=build.ram,
-                motherboard=build.motherboard,
-                psu=build.psu,
-                ssd=build.ssd,
-                configuration_id=build.id,
-            )
             conditions.extend(
-                compile_es_conditions(
-                    RULES, target=component_type, configuration=configuration
-                )
+                compile_es_conditions(RULES, target=component_type, configuration=build)
             )
 
         bool_query: dict[str, Any] = {"filter": conditions or [{"match_all": {}}]}
