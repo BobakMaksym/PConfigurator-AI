@@ -9,7 +9,10 @@ from app.rules_engine.expressions import (
     Contains,
     Equal,
     Field,
+    Greater,
     GreaterOrEqual,
+    Less,
+    LessOrEqual,
     Multiply,
     Not,
     Or,
@@ -50,7 +53,7 @@ def evaluate(expr: ValueExpr | Predicate, build: object) -> object:
             return MISSING
         return left * right
 
-    if isinstance(expr, (Equal, GreaterOrEqual, Contains)):
+    if isinstance(expr, (Equal, Greater, GreaterOrEqual, Less, LessOrEqual, Contains)):
         left = evaluate(expr.left, build)
         right = evaluate(expr.right, build)
         if left is MISSING or right is MISSING:
@@ -59,6 +62,12 @@ def evaluate(expr: ValueExpr | Predicate, build: object) -> object:
             return left == right
         if isinstance(expr, GreaterOrEqual):
             return left >= right
+        if isinstance(expr, Greater):
+            return left > right
+        if isinstance(expr, LessOrEqual):
+            return left <= right
+        if isinstance(expr, Less):
+            return left < right
         return right in left
 
     if isinstance(expr, And):

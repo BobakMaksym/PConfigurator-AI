@@ -57,8 +57,30 @@ class GreaterOrEqual:
 
 
 @dataclass(frozen=True, slots=True)
+class Greater:
+    left: ValueExpr
+    right: ValueExpr
+
+
+@dataclass(frozen=True, slots=True)
+class LessOrEqual:
+    left: ValueExpr
+    right: ValueExpr
+
+
+@dataclass(frozen=True, slots=True)
+class Less:
+    left: ValueExpr
+    right: ValueExpr
+
+
+@dataclass(frozen=True, slots=True)
 class Contains:
-    """True when the value of ``left`` contains the value of ``right``."""
+    """Membership: left is a collection, right is a scalar.
+
+    For Elasticsearch, a collection field must always be present in indexed
+    documents; an empty array is known false. Optional arrays are unsupported.
+    """
 
     left: ValueExpr
     right: ValueExpr
@@ -94,10 +116,33 @@ class Not:
 
 
 ValueExpr: TypeAlias = Field | Constant | Add | Multiply
-Predicate: TypeAlias = Equal | GreaterOrEqual | Contains | And | Or | Not
+NumericPredicate: TypeAlias = Greater | GreaterOrEqual | Less | LessOrEqual
+Predicate: TypeAlias = Equal | NumericPredicate | Contains | And | Or | Not
+
+
+def fields(expr: ValueExpr | Predicate) -> frozenset[Field]:
+    """Collect field references, including inside arithmetic and boolean nodes."""
+    if isinstance(expr, Field):
+        return frozenset((expr,))
+    if isinstance(expr, Constant):
+        return frozenset()
+    if isinstance(expr, (Multiply, Equal, Greater, GreaterOrEqual, Less, LessOrEqual, Contains)):
+        return fields(expr.left) | fields(expr.right)
+    if isinstance(expr, (Add, And, Or)):
+        parts = expr.terms if isinstance(expr, Add) else expr.predicates
+        return frozenset().union(*(fields(part) for part in parts))
+    if isinstance(expr, Not):
+        return fields(expr.predicate)
+    raise TypeError(f"Unsupported expression: {type(expr).__name__}")
+
+
+def references_target(expr: ValueExpr | Predicate, target: str) -> bool:
+    return any(field.component == target for field in fields(expr))
 
 
 __all__ = [
+    "fields",
+    "references_target",
     "ValueExpr",
     "Field",
     "Constant",
@@ -105,7 +150,11 @@ __all__ = [
     "Multiply",
     "Predicate",
     "Equal",
+    "NumericPredicate",
+    "Greater",
     "GreaterOrEqual",
+    "Less",
+    "LessOrEqual",
     "Contains",
     "And",
     "Or",
