@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
@@ -23,7 +23,7 @@ def get_user() -> int:
 
 @router.get("/{config_id}", response_model=BuildRead)
 async def get_configuration(
-    config_id: int,
+    id: int,
     user_id: Annotated[int, Depends(get_user)],
     session: Session,
 ):
@@ -31,10 +31,10 @@ async def get_configuration(
     conf_service = ConfigurationService(conf_repo)
 
     try:
-        config = await conf_service.get(id=config_id, user_id=user_id)
+        config = await conf_service.get(id=id, user_id=user_id)
         return config
     except NotFoundError as e:
-        raise HTTPException(status_code=404, detail=e.msg)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
 
 
 @router.patch(
@@ -44,7 +44,7 @@ async def get_configuration(
     description="Send only fields to change. Use an ID >= 1 to set a component, or -1 to remove it.",
 )
 async def update_configuration(
-    config_id: int,
+    id: int,
     update: ConfigurationUpdate,
     user_id: Annotated[int, Depends(get_user)],
     session: Session,
@@ -54,9 +54,11 @@ async def update_configuration(
     changes = update.model_dump(exclude_unset=True)
 
     try:
-        return await conf_service.update(id=config_id, user_id=user_id, conf_upd_dict=changes)
+        return await conf_service.update(
+            id=id, user_id=user_id, conf_upd_dict=changes
+        )
     except NotFoundError as e:
-        raise HTTPException(status_code=404, detail=e.msg) from e
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
 
 
 @router.post("/", response_model=int)
@@ -68,7 +70,23 @@ async def create_configuration(
     conf_service = ConfigurationService(conf_repo)
 
     try:
-        config = await conf_service.create(user_id=user_id)
-        return config
+        config_id = await conf_service.create(user_id=user_id)
+        return config_id
     except NotFoundError as e:
-        raise HTTPException(status_code=404, detail=e.msg)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
+
+
+@router.delete("/")
+async def delete_configuration(
+    id: int,
+    user_id: Annotated[int, Depends(get_user)],
+    session: Session,
+):
+    conf_repo = ConfigurationRepo(session)
+    conf_service = ConfigurationService(conf_repo)
+
+    try:
+        await conf_service.delete(id=id, user_id=user_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
