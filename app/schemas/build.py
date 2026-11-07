@@ -1,6 +1,13 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 
 class ComponentRead(BaseModel):
@@ -97,6 +104,52 @@ class BuildUpdate(BaseModel):
     ssd: int | None = Field(default=None, gt=0)
 
 
+class ConfigurationUpdate(BaseModel):
+    """Update components; use -1 to remove one."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "cpu_id": 1,
+                    "gpu_id": 3,
+                    "ram_id": 3,
+                    "motherboard_id": -1,
+                    "psu_id": -1,
+                    "ssd_id": 7,
+                }
+            ]
+        },
+    )
+
+    cpu_id: StrictInt = Field(None, description="ID >= 1; -1 removes CPU.")
+    gpu_id: StrictInt = Field(None, description="ID >= 1; -1 removes GPU.")
+    ram_id: StrictInt = Field(None, description="ID >= 1; -1 removes RAM.")
+    motherboard_id: StrictInt = Field(
+        None,
+        description="ID >= 1; -1 removes motherboard.",
+    )
+    psu_id: StrictInt = Field(None, description="ID >= 1; -1 removes PSU.")
+    ssd_id: StrictInt = Field(None, description="ID >= 1; -1 removes SSD.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null(cls, data: object) -> object:
+        # Omitted fields are valid for PATCH; an explicit null is not a removal command.
+        if isinstance(data, dict) and any(value is None for value in data.values()):
+            raise ValueError("Use -1 to remove a component; null is not allowed")
+        return data
+
+    @field_validator("cpu_id", "gpu_id", "ram_id", "motherboard_id", "psu_id", "ssd_id")
+    @classmethod
+    def validate_component_id(cls, value: int | None) -> int | None:
+        # None is only the internal default for omitted PATCH fields.
+        if value is not None and value != -1 and value < 1:
+            raise ValueError("component id must be >= 1 or -1")
+        return value
+
+
 class BuildError(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -129,6 +182,7 @@ class BuildRead(BaseModel):
 __all__ = [
     "BuildCreate",
     "BuildUpdate",
+    "ConfigurationUpdate",
     "BuildRead",
     "BuildError",
     "CpuRead",

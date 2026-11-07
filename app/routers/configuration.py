@@ -5,9 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.exception import NotFoundError
-from app.repos.user import UserRepo
 from app.repos.configuration import ConfigurationRepo
-from app.schemas.build import BuildRead
+from app.schemas.build import BuildRead, ConfigurationUpdate
 from app.services.configuration import ConfigurationService
 
 router = APIRouter(
@@ -22,7 +21,7 @@ def get_user() -> int:
     return 1
 
 
-@router.get("/", response_model=BuildRead)
+@router.get("/{config_id}", response_model=BuildRead)
 async def get_configuration(
     config_id: int,
     user_id: Annotated[int, Depends(get_user)],
@@ -36,6 +35,28 @@ async def get_configuration(
         return config
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=e.msg)
+
+
+@router.patch(
+    "/{config_id}",
+    response_model=BuildRead,
+    summary="Update configuration components",
+    description="Send only fields to change. Use an ID >= 1 to set a component, or -1 to remove it.",
+)
+async def update_configuration(
+    config_id: int,
+    update: ConfigurationUpdate,
+    user_id: Annotated[int, Depends(get_user)],
+    session: Session,
+):
+    conf_service = ConfigurationService(ConfigurationRepo(session))
+    # PATCH changes only fields present in the JSON body.
+    changes = update.model_dump(exclude_unset=True)
+
+    try:
+        return await conf_service.update(id=config_id, user_id=user_id, conf_upd_dict=changes)
+    except NotFoundError as e:
+        raise HTTPException(status_code=404, detail=e.msg) from e
 
 
 @router.post("/", response_model=int)

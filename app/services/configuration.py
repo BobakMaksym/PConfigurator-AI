@@ -54,8 +54,9 @@ class ConfigurationService:
         if conf is None:
             raise NotFoundError(f"Configuration id={id} not found")
 
-        conf_upd_dict = set_none_if_minus_one_helper(conf_upd_dict)
-        conf = await self.conf_repo.update(id=id, **conf_upd_dict)
+        if conf_upd_dict:
+            conf_upd_dict = set_none_if_minus_one_helper(conf_upd_dict)
+            conf = await self.conf_repo.update(id=id, **conf_upd_dict)
 
         conf.errors = config_validator.validate(conf).errors
 
