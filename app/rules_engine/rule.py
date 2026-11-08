@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 from math import isfinite
-from rich import print
 
 from app.rules_engine.expressions import (
     Add,
@@ -130,7 +129,6 @@ class Rule:
         try:
             referenced_fields = fields(self.expression)
             for field in referenced_fields:
-                print(field, type(field))
                 if field.component not in TARGETS:
                     raise ValueError(f"Unknown component type: {field.component!r}")
                 if not isinstance(field.name, str) or not field.name:
