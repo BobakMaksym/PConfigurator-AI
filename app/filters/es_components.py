@@ -41,44 +41,34 @@ def _field_type(component_type: ComponentType, field: str) -> tuple[str, str]:
         raise ValueError(f"Unknown filter field for {component_type}: {field}")
     if field in {"manufacturer", "model"}:
         return f"{field}.keyword", "string"
-    if isinstance(column.type, Boolean):
-        return field, "boolean"
-    if isinstance(column.type, Integer):
-        return field, "number"
-    if isinstance(column.type, DateTime):
-        return field, "date"
-    if isinstance(column.type, String):
-        return field, "string"
+    for sql_type, kind in (
+        (Boolean, "boolean"), (Integer, "number"),
+        (DateTime, "date"), (String, "string"),
+    ):
+        if isinstance(column.type, sql_type):
+            return field, kind
     if field == "supported_ram_types" and component_type == "cpu":
         return field, "string"
     raise ValueError(f"Unsupported filter field: {field}")
 
 
 def _cast(value: Any, kind: str) -> Any:
-    if kind == "boolean":
-        if type(value) is not bool:
-            raise ValueError("Expected a boolean filter value")
-        return value
-    if kind == "number":
-        if type(value) is not int:
-            raise ValueError("Expected an integer filter value")
-        return value
-    if kind == "date":
-        if not isinstance(value, str):
-            raise ValueError("Expected an ISO 8601 date")
-        try:
-            datetime.fromisoformat(value.replace("Z", "+00:00"))
-        except ValueError as error:
-            raise ValueError("Expected an ISO 8601 date") from error
-        return value
     if kind == "extra":
         if type(value) is bool:
             return str(value).lower()
         if type(value) in (str, int):
             return str(value)
         raise ValueError("Expected a scalar extra_data value")
-    if not isinstance(value, str):
-        raise ValueError("Expected a string filter value")
+    expected = {"boolean": bool, "number": int, "string": str, "date": str}[kind]
+    if not isinstance(value, expected) or (
+        expected in (bool, int) and type(value) is not expected
+    ):
+        raise ValueError(f"Expected {expected.__name__} for {kind} filter")
+    if kind == "date":
+        try:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as error:
+            raise ValueError("Expected an ISO 8601 date") from error
     return value
 
 

@@ -60,6 +60,7 @@ RULES: list[Rule] = [
             ),
         ),
         error_message="Недостатня потужність БЖ для вибраних компонентів",
+        search_targets=frozenset({"psu"}),
     ),
 ]
 

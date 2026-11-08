@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Iterable
 
-from app.rules_engine.compiler_common import numeric_comparison, references_target
 from app.rules_engine.domain import Configuration
 from app.rules_engine.evaluator import MISSING, evaluate
 from app.rules_engine.expressions import (
@@ -13,18 +11,22 @@ from app.rules_engine.expressions import (
     Contains,
     Equal,
     Field,
+    Greater,
     GreaterOrEqual,
+    Less,
+    LessOrEqual,
     Not,
+    NumericPredicate,
     Or,
     Predicate,
-    ValueExpr,
+    references_target,
 )
-from app.rules_engine.rule import Rule
+from app.rules_engine.rule import COLLECTIONS, TARGETS, Rule, linear_terms, number
 
 Query = dict[str, object]
 ALL: Query = {"match_all": {}}
 NONE: Query = {"match_none": {}}
-TARGETS = {"cpu", "gpu", "ram", "motherboard", "psu", "ssd"}
+OPPOSITE_RANGE = {"gt": "lte", "gte": "lt", "lt": "gte", "lte": "gt"}
 
 
 def _and(*queries: Query) -> Query:
@@ -54,6 +56,16 @@ def _not(query: Query) -> Query:
         return NONE
     if query == NONE:
         return ALL
+    if query.keys() == {"range"}:
+        # Rule fields are present in every candidate document, so the
+        # complementary range is equivalent to must_not around a range.
+        field, limits = next(iter(query["range"].items()))
+        operator, value = next(iter(limits.items()))
+        return {"range": {field: {OPPOSITE_RANGE[operator]: value}}}
+    if query.keys() == {"bool"} and query["bool"].keys() == {"must_not"}:
+        parts = query["bool"]["must_not"]
+        if len(parts) == 1:
+            return parts[0]
     return {"bool": {"must_not": [query]}}
 
 
@@ -61,111 +73,85 @@ def _exists(field: str) -> Query:
     return {"exists": {"field": field}}
 
 
-def _value(expr: ValueExpr, target: str, configuration: Configuration) -> object:
-    if references_target(expr, target):
-        raise ValueError("Expected a value independent of the searched component")
-    return evaluate(expr, configuration)
+def _range(expr: NumericPredicate, target: str, configuration: object, expected: bool) -> Query:
+    """Substitute selected components into a prepared linear comparison."""
+    field, factor, offset = None, 0, 0
+    for term, coefficient in linear_terms(expr):
+        if term is None:
+            offset += coefficient
+        elif term.component == target:
+            field, factor = term.name, coefficient
+        else:
+            value = evaluate(term, configuration)
+            if value is MISSING:
+                return NONE
+            offset += coefficient * number(value)
+    # Called only for comparisons referencing target; Rule guarantees one field.
+    operator = {Greater: "gt", GreaterOrEqual: "gte", Less: "lt", LessOrEqual: "lte"}[type(expr)]
+    if factor < 0:
+        operator = {"gt": "lt", "gte": "lte", "lt": "gt", "lte": "gte"}[operator]
+    if not expected:
+        operator = OPPOSITE_RANGE[operator]
+    return {"range": {field: {operator: number(-offset / factor)}}}
 
 
-def _field(expr: ValueExpr, target: str) -> str:
-    if not isinstance(expr, Field) or expr.component != target:
-        raise TypeError(f"Expected a field of {target}, got {type(expr).__name__}")
-    return expr.name
+def _match(
+    expr: Predicate, target: str, configuration: Configuration, expected: bool
+) -> Query:
+    """Match only known True or known False; unknown matches neither.
 
-
-@dataclass(frozen=True)
-class _Truth:
-    true: Query
-    false: Query
-
-
-def _comparison(
-    expr: GreaterOrEqual, target: str, configuration: Configuration
-) -> _Truth:
-    comparison = numeric_comparison(expr, target, configuration)
-    if comparison is MISSING:
-        return _Truth(NONE, NONE)
-    if isinstance(comparison, bool):
-        return _Truth(ALL, NONE) if comparison else _Truth(NONE, ALL)
-    field = comparison.field
-    true_range = {"range": {field: {comparison.operator: comparison.value}}}
-    false_operator = "lt" if comparison.operator == "gte" else "gt"
-    false_range = {"range": {field: {false_operator: comparison.value}}}
-    return _Truth(true_range, _and(_exists(field), false_range))
-
-
-def _predicate(expr: Predicate, target: str, configuration: Configuration) -> _Truth:
+    Contains(field, value) requires an always-present collection field in the
+    index. This contract applies to any component/field, including empty arrays.
+    """
     if not references_target(expr, target):
         result = evaluate(expr, configuration)
-        if result is MISSING:
-            return _Truth(NONE, NONE)
-        return _Truth(ALL, NONE) if result is True else _Truth(NONE, ALL)
+        return ALL if result is expected else NONE
 
-    if isinstance(expr, Equal):
-        left_target = references_target(expr.left, target)
-        right_target = references_target(expr.right, target)
-        if left_target == right_target:
-            raise TypeError("Equality needs exactly one target field")
-        field = _field(expr.left if left_target else expr.right, target)
-        value = _value(expr.right if left_target else expr.left, target, configuration)
-        if value is MISSING or value is None:
-            return _Truth(NONE, NONE)
-        term = {"term": {field: value}}
-        return _Truth(term, _and(_exists(field), _not(term)))
-
-    if isinstance(expr, Contains):
-        left_target = references_target(expr.left, target)
-        right_target = references_target(expr.right, target)
-        if left_target == right_target:
-            raise TypeError("Contains needs exactly one target field")
-        if left_target:
-            field = _field(expr.left, target)
-            value = _value(expr.right, target, configuration)
-            if value is MISSING or value is None:
-                return _Truth(NONE, NONE)
-            term = {"term": {field: value}}
-            # The only target-side collection in the current rules is the
-            # required CPU supported_ram_types array; [] means known false.
-            if field != "supported_ram_types" or target != "cpu":
-                raise TypeError("Unknown target collection semantics")
-            return _Truth(term, _not(term))
-        field = _field(expr.right, target)
-        values = _value(expr.left, target, configuration)
-        if values is MISSING or values is None:
-            return _Truth(NONE, NONE)
-        if not isinstance(values, (list, tuple, set, frozenset)):
-            raise TypeError("Contains needs a collection on the left")
-        matches = {"terms": {field: list(values)}} if values else NONE
-        return _Truth(matches, _and(_exists(field), _not(matches)))
-
-    if isinstance(expr, GreaterOrEqual):
-        return _comparison(expr, target, configuration)
-    if isinstance(expr, And):
-        parts = [_predicate(part, target, configuration) for part in expr.predicates]
-        return _Truth(
-            _and(*(part.true for part in parts)), _or(*(part.false for part in parts))
-        )
-    if isinstance(expr, Or):
-        parts = [_predicate(part, target, configuration) for part in expr.predicates]
-        return _Truth(
-            _or(*(part.true for part in parts)), _and(*(part.false for part in parts))
-        )
+    if isinstance(expr, (And, Or)):
+        # And is false if any child is false; Or is false if all are false.
+        combine = _and if isinstance(expr, And) == expected else _or
+        return combine(*(
+            _match(part, target, configuration, expected)
+            for part in expr.predicates
+        ))
     if isinstance(expr, Not):
-        part = _predicate(expr.predicate, target, configuration)
-        return _Truth(part.false, part.true)
+        return _match(expr.predicate, target, configuration, not expected)
+
+    if isinstance(expr, (Greater, GreaterOrEqual, Less, LessOrEqual)):
+        return _range(expr, target, configuration, expected)
+
+    if isinstance(expr, (Equal, Contains)):
+        left_target = isinstance(expr.left, Field) and expr.left.component == target
+        field = expr.left if left_target else expr.right
+        value = evaluate(expr.right if left_target else expr.left, configuration)
+        if value is MISSING:
+            return NONE
+        if isinstance(expr, Contains) and not left_target:
+            if not isinstance(value, COLLECTIONS):
+                raise TypeError("Contains requires a collection on the left")
+            matches = {"terms": {field.name: list(value)}} if value else NONE
+        else:
+            matches = {"term": {field.name: value}}
+        if expected:
+            return matches
+        # The array field is required; a non-matching array (including []) is false.
+        if isinstance(expr, Contains) and left_target:
+            return _not(matches)
+        return _and(_exists(field.name), _not(matches))
     raise TypeError(f"Unsupported predicate: {type(expr).__name__}")
 
 
 def compile_es_conditions(
     rules: Iterable[Rule], *, target: str, configuration: Configuration
 ) -> tuple[Query, ...]:
-    """Keep candidates unless a rule involving the target is known false."""
+    """Keep candidates unless an applicable rule is known false."""
     if target not in TARGETS:
         raise ValueError(f"Unknown component type: {target!r}")
     return tuple(
-        _not(_predicate(rule.expression, target, configuration).false)
+        _not(_match(rule.expression, target, configuration, expected=False))
         for rule in rules
         if references_target(rule.expression, target)
+        and (rule.search_targets is None or target in rule.search_targets)
     )
 
 
