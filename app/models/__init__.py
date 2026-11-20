@@ -8,7 +8,7 @@ from .components import (
     SsdModel,
 )
 from .configuration import BuildModel
-from .users import UserModel
+from .users import EmailVerificationCodeModel, PasswordResetCodeModel, UserModel
 
 __all__ = [
     "BaseModel",
@@ -20,4 +20,6 @@ __all__ = [
     "SsdModel",
     "BuildModel",
     "UserModel",
+    "EmailVerificationCodeModel",
+    "PasswordResetCodeModel",
 ]

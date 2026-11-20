@@ -1,5 +1,6 @@
 from typing import Literal
 
+from pydantic import SecretBytes
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +24,9 @@ class Settings(BaseSettings):
     SMTP_USER: str
     SMTP_PORT: int
     SMTP_USE_TLS: bool
+
+    # Authentication
+    USER_CODE_SECRET: SecretBytes | None = None
 
     # Database
     DATABASE_URL: str
