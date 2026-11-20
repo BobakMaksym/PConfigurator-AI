@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     PORT: int
     DEBUG: bool
 
+    # SMTP
+    SMTP_HOST: str
+    SMTP_PASSWORD: str
+    SMTP_USER: str
+    SMTP_PORT: int
+    SMTP_USE_TLS: bool
+
     # Database
     DATABASE_URL: str
     TEST_DATABASE_URL: str | None = None
