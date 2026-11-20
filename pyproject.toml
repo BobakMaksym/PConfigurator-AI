@@ -12,6 +12,7 @@ dependencies = [
     "fastapi[all]>=0.162.0",
     "httpx>=0.28.0",
     "pydantic-settings>=2.16.1",
+    "pyjwt>=2.15.1",
     "sqlalchemy[asyncio]>=2.1.6",
     "uvicorn>=0.54.0",
 ]
