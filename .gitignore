@@ -10,5 +10,14 @@ graphify-out/
 # Virtual environments
 .venv
 tmp
+.agents
+.codex
+.codex*
+AGENTS.md
+AGENTS.override.md
+AGENTS*
+tests
+README*
+readme*
 
 .env

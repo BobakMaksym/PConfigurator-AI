@@ -50,6 +50,9 @@ class ConfigurationService:
         return config.id
 
     async def update(self, id: int, user_id: int, conf_upd_dict: ConfigUpdDict):
+        """Update configuration components.
+        Send only fields to change. Use an ID >= 1 to set a component, or -1 to remove it.
+        """
         conf = await self.conf_repo.get_by_id(id=id, user_id=user_id)
         if conf is None:
             raise NotFoundError(f"Configuration id={id} not found")
