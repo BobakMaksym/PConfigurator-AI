@@ -41,7 +41,13 @@ from app.schemas.build import (
 from app.services.configuration import ConfigurationService
 from app.services.es_components import (
     ComponentSearchRequest,
+    CpuSearchRequest,
     ElasticsearchComponentService,
+    GpuSearchRequest,
+    MotherboardSearchRequest,
+    PsuSearchRequest,
+    RamSearchRequest,
+    SsdSearchRequest,
 )
 from app.routers.configuration import get_user
 
@@ -123,21 +129,38 @@ make_find_compatible_endpoint("psu", PsuFilter, PsuRead)
 make_find_compatible_endpoint("ssd", SsdFilter, SsdRead)
 
 
-@router.post("/{component_type}/search", response_model=list[dict])
-async def search_compatible_components(
+def make_es_search_endpoint(
     component_type: ComponentType,
-    search_request: ComponentSearchRequest,
-    session: Session,
-    user_id: Annotated[int, Depends(get_user)],
-    request: Request,
-):
-    service = ElasticsearchComponentService(
-        ElasticsearchComponentRepo(request.app.state.elasticsearch_client),
-        ConfigurationRepo(session),
-    )
-    try:
-        return await service.search(component_type, search_request, user_id)
-    except NotFoundError as error:
-        raise HTTPException(status_code=404, detail=error.msg) from error
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+    request_model: type[ComponentSearchRequest],
+) -> None:
+    async def endpoint(
+        search_request: request_model,
+        session: Session,
+        user_id: Annotated[int, Depends(get_user)],
+        request: Request,
+    ):
+        service = ElasticsearchComponentService(
+            ElasticsearchComponentRepo(request.app.state.elasticsearch_client),
+            ConfigurationRepo(session),
+        )
+        try:
+            return await service.search(component_type, search_request, user_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=error.msg) from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    endpoint.__name__ = f"search_{component_type}_components"
+    router.post(
+        f"/{component_type}/search",
+        response_model=list[dict],
+        summary=f"Search {component_type.upper()} components in Elasticsearch",
+    )(endpoint)
+
+
+make_es_search_endpoint("cpu", CpuSearchRequest)
+make_es_search_endpoint("gpu", GpuSearchRequest)
+make_es_search_endpoint("ram", RamSearchRequest)
+make_es_search_endpoint("motherboard", MotherboardSearchRequest)
+make_es_search_endpoint("psu", PsuSearchRequest)
+make_es_search_endpoint("ssd", SsdSearchRequest)
