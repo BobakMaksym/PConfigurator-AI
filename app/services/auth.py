@@ -5,6 +5,7 @@ from app.config.settings import PASSWORD_HASH_ITERATIONS, settings
 from app.models.sessions import RefreshTokenStatus, SessionModel
 from app.repos.session import RefreshTokenRepo, SessionRepo
 from app.repos.user import UserRepo
+from app.schemas.user import LoginData
 from app.services.password import verify_password
 from app.services.token import TokenPair, TokenService
 
@@ -28,11 +29,13 @@ class AuthService:
         self.tokens = tokens
         self.session = users.session
 
-    async def login(self, email: str, password: str, device: str) -> TokenPair | None:
+    async def login(self, data: LoginData) -> TokenPair | None:
         async with self.session.begin():
-            user = await self.users.get_by_email(email)
+            user = await self.users.get_by_email(data.email)
             password_hash = user.password if user else DUMMY_PASSWORD_HASH
-            valid = await to_thread(verify_password, password, password_hash)
+            valid = await to_thread(
+                verify_password, data.password.get_secret_value(), password_hash
+            )
             if not valid or user is None:
                 return None
             user = await self.users.get_for_update(user.id)
@@ -40,7 +43,10 @@ class AuthService:
                 return None
             auth_session = await self.sessions.create(
                 user_id=user.id,
-                device=device[:512] or "unknown device",
+                device=data.user_agent[:512] or "unknown device",
+                device_name=data.device_name,
+                client_name=data.client_name,
+                location=data.location,
                 expires_at=datetime.now(UTC)
                 + timedelta(seconds=settings.AUTH_SESSION_TTL_SECONDS),
             )

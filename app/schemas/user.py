@@ -38,6 +38,13 @@ class EmailRequest(BaseModel):
 
 class LoginRequest(EmailRequest):
     password: SecretStr = Field(min_length=1)
+    device_name: str | None = Field(default=None, max_length=512)
+    client_name: str | None = Field(default=None, max_length=512)
+    location: str | None = Field(default=None, max_length=512)
+
+
+class LoginData(LoginRequest):
+    user_agent: str = ""
 
 
 class EmailCodeRequest(EmailRequest):

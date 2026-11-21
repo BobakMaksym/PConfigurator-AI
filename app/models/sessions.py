@@ -20,6 +20,9 @@ class SessionModel(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     device: Mapped[str] = mapped_column(default="unknown device")
+    device_name: Mapped[str | None] = mapped_column(default="unknown device")
+    client_name: Mapped[str | None] = mapped_column(default="unknown client")
+    location: Mapped[str | None] = mapped_column(default="unknown location")
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

@@ -21,6 +21,7 @@ from app.schemas.user import (
     CurrentPasswordRequest,
     EmailCodeRequest,
     EmailRequest,
+    LoginData,
     LoginRequest,
     PasswordResetRequest,
     UserProfileUpdate,
@@ -131,9 +132,7 @@ async def login(
     data: LoginRequest, auth: Auth, request: Request, response: Response
 ) -> None:
     pair = await auth.login(
-        data.email,
-        data.password.get_secret_value(),
-        request.headers.get("user-agent", ""),
+        LoginData(**data.model_dump(), user_agent=request.headers.get("user-agent", ""))
     )
     if pair is None:
         raise HTTPException(
