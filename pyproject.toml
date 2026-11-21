@@ -11,10 +11,12 @@ dependencies = [
     "fastapi-filter>=3.0.0",
     "fastapi[all]>=0.162.0",
     "httpx>=0.28.0",
+    "openai-agents>=0.25.0",
     "pydantic-settings>=2.16.1",
     "pyjwt>=2.15.1",
     "sqlalchemy[asyncio]>=2.1.6",
     "uvicorn>=0.54.0",
+    "websockets>=17.3",
 ]
 
 [dependency-groups]
