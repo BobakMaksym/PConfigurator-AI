@@ -6,16 +6,15 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from sqlalchemy.exc import IntegrityError
 
+from app.config.settings import settings
+from app.exception import AccessDeniedError
 from app.routers.dependencies.auth_dependencies import (
-    ACCESS_COOKIE,
-    REFRESH_COOKIE,
     Auth,
     CurrentUserId,
     RefreshCookie,
     Users,
     check_origin,
 )
-from app.exception import AccessDeniedError
 from app.schemas.user import (
     ChangePasswordRequest,
     ConfirmDeletionRequest,
@@ -28,7 +27,7 @@ from app.schemas.user import (
     UserRead,
     UserRegister,
 )
-from app.services.token import ACCESS_TTL, TokenPair
+from app.services.token import TokenPair
 
 
 class AuthRoute(APIRoute):
@@ -69,16 +68,16 @@ def set_token_cookies(response: Response, pair: TokenPair) -> None:
         0, int((pair.refresh_expires_at - datetime.now(UTC)).total_seconds())
     )
     response.set_cookie(
-        ACCESS_COOKIE,
+        settings.AUTH_ACCESS_COOKIE,
         pair.access,
         path="/",
-        max_age=int(ACCESS_TTL.total_seconds()),
+        max_age=settings.AUTH_ACCESS_TTL_SECONDS,
         secure=True,
         httponly=True,
         samesite="lax",
     )
     response.set_cookie(
-        REFRESH_COOKIE,
+        settings.AUTH_REFRESH_COOKIE,
         pair.refresh,
         path="/auth",
         max_age=refresh_seconds,
@@ -90,7 +89,10 @@ def set_token_cookies(response: Response, pair: TokenPair) -> None:
 
 
 def clear_token_cookies(response: Response) -> None:
-    for key, path in ((ACCESS_COOKIE, "/"), (REFRESH_COOKIE, "/auth")):
+    for key, path in (
+        (settings.AUTH_ACCESS_COOKIE, "/"),
+        (settings.AUTH_REFRESH_COOKIE, "/auth"),
+    ):
         response.delete_cookie(
             key, path=path, secure=True, httponly=True, samesite="lax"
         )

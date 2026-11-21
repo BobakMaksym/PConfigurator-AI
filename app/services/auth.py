@@ -1,14 +1,17 @@
 from asyncio import to_thread
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+from app.config.settings import PASSWORD_HASH_ITERATIONS, settings
 from app.models.sessions import RefreshTokenStatus, SessionModel
 from app.repos.session import RefreshTokenRepo, SessionRepo
 from app.repos.user import UserRepo
 from app.services.password import verify_password
-from app.services.token import SESSION_TTL, TokenPair, TokenService
+from app.services.token import TokenPair, TokenService
 
 # Perform the same password work when an email has no usable credentials.
-DUMMY_PASSWORD_HASH = "pbkdf2_sha256$600000$" + "00" * 16 + "$" + "00" * 32
+DUMMY_PASSWORD_HASH = (
+    f"pbkdf2_sha256${PASSWORD_HASH_ITERATIONS}$" + "00" * 16 + "$" + "00" * 32
+)
 
 
 class AuthService:
@@ -38,7 +41,8 @@ class AuthService:
             auth_session = await self.sessions.create(
                 user_id=user.id,
                 device=device[:512] or "unknown device",
-                expires_at=datetime.now(UTC) + SESSION_TTL,
+                expires_at=datetime.now(UTC)
+                + timedelta(seconds=settings.AUTH_SESSION_TTL_SECONDS),
             )
             return await self._issue(auth_session)
 

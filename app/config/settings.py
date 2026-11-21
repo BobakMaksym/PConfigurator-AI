@@ -1,7 +1,10 @@
 from typing import Literal
 
-from pydantic import SecretBytes
+from pydantic import PositiveInt, SecretBytes
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+PASSWORD_HASH_ITERATIONS = 600_000
 
 
 class Settings(BaseSettings):
@@ -31,6 +34,13 @@ class Settings(BaseSettings):
     AUTH_ORIGIN: str | None = None
     AUTH_JWT_ISSUER: str = "pconfig"
     AUTH_JWT_AUDIENCE: str = "pconfig-api"
+    AUTH_ACCESS_TTL_SECONDS: PositiveInt = 5 * 60
+    AUTH_SESSION_TTL_SECONDS: PositiveInt = 24 * 60 * 60
+    AUTH_SESSION_CLEANUP_INTERVAL_SECONDS: PositiveInt = 24 * 60 * 60
+    AUTH_ACCESS_COOKIE: str = "access_token"
+    AUTH_REFRESH_COOKIE: str = "refresh_token"
+    USER_CODE_TTL_MINUTES: PositiveInt = 5
+    USER_CODE_MAX_ATTEMPTS: PositiveInt = 5
 
     # Database
     DATABASE_URL: str

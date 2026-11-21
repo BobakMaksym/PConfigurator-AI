@@ -13,10 +13,6 @@ from app.services.email import EmailService, LoggingEmailService
 from app.services.token import TokenService
 from app.services.user import UserService
 
-ACCESS_COOKIE = "access_token"
-REFRESH_COOKIE = "refresh_token"
-
-
 def check_origin(request: Request) -> None:
     if request.method in {"GET", "HEAD", "OPTIONS"}:
         return
@@ -32,8 +28,8 @@ async def get_auth_session() -> AsyncIterator[AsyncSession]:
 
 
 Database = Annotated[AsyncSession, Depends(get_auth_session)]
-AccessCookie = Annotated[str | None, Cookie(alias=ACCESS_COOKIE)]
-RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE)]
+AccessCookie = Annotated[str | None, Cookie(alias=settings.AUTH_ACCESS_COOKIE)]
+RefreshCookie = Annotated[str | None, Cookie(alias=settings.AUTH_REFRESH_COOKIE)]
 
 
 def get_token_service() -> TokenService:

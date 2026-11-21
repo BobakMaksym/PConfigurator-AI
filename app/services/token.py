@@ -5,9 +5,6 @@ from secrets import token_urlsafe
 
 from app.config.settings import Settings
 
-ACCESS_TTL = timedelta(minutes=5)
-SESSION_TTL = timedelta(days=1)
-
 
 @dataclass(frozen=True)
 class TokenPair:
@@ -24,6 +21,7 @@ class TokenService:
         self.key = secret.get_secret_value()
         self.issuer = settings.AUTH_JWT_ISSUER
         self.audience = settings.AUTH_JWT_AUDIENCE
+        self.access_ttl = timedelta(seconds=settings.AUTH_ACCESS_TTL_SECONDS)
 
     def issue(self, user_id: int, session_id: int, expires_at: datetime) -> TokenPair:
         import jwt
@@ -34,7 +32,7 @@ class TokenService:
                 "sub": str(user_id),
                 "sid": str(session_id),
                 "iat": now,
-                "exp": now + ACCESS_TTL,
+                "exp": now + self.access_ttl,
                 "iss": self.issuer,
                 "aud": self.audience,
             },

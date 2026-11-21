@@ -18,8 +18,6 @@ from app.services.password import hash_password, verify_password
 
 logger = logging.getLogger(__name__)
 CodePurpose = Literal["registration", "deletion", "password_reset"]
-CODE_TTL = timedelta(minutes=5)
-MAX_ATTEMPTS = 5
 CODE_TITLES: dict[CodePurpose, str] = {
     "registration": "Підтвердження реєстрації",
     "deletion": "Підтвердження видалення акаунта",
@@ -49,6 +47,8 @@ class UserService:
         if secret is None or len(secret.get_secret_value()) < 32:
             raise ValueError("USER_CODE_SECRET must contain at least 32 bytes")
         self.code_secret = secret.get_secret_value()
+        self.code_ttl_minutes = settings.USER_CODE_TTL_MINUTES
+        self.code_max_attempts = settings.USER_CODE_MAX_ATTEMPTS
 
     async def get(self, user_id: int) -> UserRead:
         user = await self.session.get(UserModel, user_id)
@@ -192,7 +192,7 @@ class UserService:
         await codes.replace(
             user.id,
             code_hash=code_hash,
-            expires_at=now + CODE_TTL,
+            expires_at=now + timedelta(minutes=self.code_ttl_minutes),
             created_at=now,
         )
         return code
@@ -200,7 +200,9 @@ class UserService:
     async def _send_code(self, email: str, purpose: CodePurpose, code: str) -> None:
         try:
             await self.email_service.send(
-                CODE_TITLES[purpose], f"Ваш код: {code}. Він діє 5 хвилин.", email
+                CODE_TITLES[purpose],
+                f"Ваш код: {code}. Строк дії (хв): {self.code_ttl_minutes}.",
+                email,
             )
         except (SMTPException, OSError, TimeoutError) as exc:
             logger.warning("Email delivery failed for %s (%s)", purpose, type(exc).__name__)
@@ -210,7 +212,7 @@ class UserService:
         entry = await codes.get_for_user(user_id)
         if (
             entry is None
-            or entry.attempts >= MAX_ATTEMPTS
+            or entry.attempts >= self.code_max_attempts
             or entry.expires_at <= datetime.now(UTC)
         ):
             return False
