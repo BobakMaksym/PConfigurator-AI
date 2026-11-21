@@ -19,5 +19,6 @@ AGENTS*
 tests
 README*
 readme*
+memory-bank
 
 .env
