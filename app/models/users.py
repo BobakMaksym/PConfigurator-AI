@@ -15,6 +15,9 @@ class UserModel(BaseModel):
     last_name: Mapped[str | None]
     password: Mapped[str]
     active: Mapped[bool] = mapped_column(default=False)
+    email_verified: Mapped[bool] = mapped_column(
+        default=False, server_default=text("false")
+    )
     is_admin: Mapped[bool] = mapped_column(default=False)
 
 
@@ -27,7 +30,7 @@ class UserCodeModel(Base):
     )
     code_hash: Mapped[str]
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    attempts: Mapped[int] = mapped_column(default=0)
+    attempts: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

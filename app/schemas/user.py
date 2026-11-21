@@ -28,3 +28,35 @@ class UserProfileUpdate(BaseModel):
 
     first_name: str | None = None
     last_name: str | None = None
+
+
+class EmailRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+
+
+class LoginRequest(EmailRequest):
+    password: SecretStr = Field(min_length=1)
+
+
+class EmailCodeRequest(EmailRequest):
+    code: SecretStr
+
+
+class PasswordResetRequest(EmailCodeRequest):
+    new_password: SecretStr = Field(min_length=1)
+
+
+class CurrentPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: SecretStr = Field(min_length=1)
+
+
+class ChangePasswordRequest(CurrentPasswordRequest):
+    new_password: SecretStr = Field(min_length=1)
+
+
+class ConfirmDeletionRequest(CurrentPasswordRequest):
+    code: SecretStr

@@ -27,6 +27,10 @@ class Settings(BaseSettings):
 
     # Authentication
     USER_CODE_SECRET: SecretBytes | None = None
+    AUTH_JWT_SECRET: SecretBytes | None = None
+    AUTH_ORIGIN: str | None = None
+    AUTH_JWT_ISSUER: str = "pconfig"
+    AUTH_JWT_AUDIENCE: str = "pconfig-api"
 
     # Database
     DATABASE_URL: str

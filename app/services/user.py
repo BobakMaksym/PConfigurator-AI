@@ -1,18 +1,22 @@
+import logging
+from asyncio import to_thread
 from datetime import UTC, datetime, timedelta
-from hashlib import pbkdf2_hmac
 from hmac import compare_digest, digest
-from secrets import randbelow, token_bytes
+from secrets import randbelow
 from typing import Literal
 
-from sqlalchemy.orm.exc import NoResultFound
+from aiosmtplib.errors import SMTPException
 
 from app.config.settings import Settings
-from app.exception import AccessDeniedError, NotFoundError
+from app.exception import AccessDeniedError
 from app.models import UserModel
+from app.repos.session import RefreshTokenRepo, SessionRepo
 from app.repos.user import EmailVerificationCodeRepo, PasswordResetCodeRepo, UserRepo
 from app.schemas.user import UserProfileUpdate, UserRead, UserRegister
 from app.services.email import EmailService
+from app.services.password import hash_password, verify_password
 
+logger = logging.getLogger(__name__)
 CodePurpose = Literal["registration", "deletion", "password_reset"]
 CODE_TTL = timedelta(minutes=5)
 MAX_ATTEMPTS = 5
@@ -23,13 +27,6 @@ CODE_TITLES: dict[CodePurpose, str] = {
 }
 
 
-def hash_password(password: str) -> str:
-    salt = token_bytes(16)
-    iterations = 600_000
-    hashed = pbkdf2_hmac("sha256", password.encode(), salt, iterations)
-    return f"pbkdf2_sha256${iterations}${salt.hex()}${hashed.hex()}"
-
-
 class UserService:
     def __init__(
         self,
@@ -38,93 +35,150 @@ class UserService:
         password_reset_codes: PasswordResetCodeRepo,
         email_service: EmailService,
         settings: Settings,
+        sessions: SessionRepo,
+        refresh_tokens: RefreshTokenRepo,
     ) -> None:
         self.session = users.session
         self.users = users
         self.codes = codes
         self.password_reset_codes = password_reset_codes
         self.email_service = email_service
-        self.code_secret = settings.USER_CODE_SECRET.get_secret_value()
+        self.sessions = sessions
+        self.refresh_tokens = refresh_tokens
+        secret = settings.USER_CODE_SECRET
+        if secret is None or len(secret.get_secret_value()) < 32:
+            raise ValueError("USER_CODE_SECRET must contain at least 32 bytes")
+        self.code_secret = secret.get_secret_value()
 
     async def get(self, user_id: int) -> UserRead:
-        try:
-            user = await self.users.get_by_id(user_id)
-        except NoResultFound as exc:
-            raise NotFoundError(f"User id={user_id} not found") from exc
+        user = await self.session.get(UserModel, user_id)
+        if user is None or not user.active:
+            raise AccessDeniedError("Account unavailable")
         return UserRead.model_validate(user)
 
     async def register(self, data: UserRegister) -> UserRead:
-        password_hash = hash_password(data.password.get_secret_value())
-        async with self.session.begin_nested():
+        password_hash = await to_thread(hash_password, data.password.get_secret_value())
+        async with self.session.begin():
             user = await self.users.create(
                 username=data.username,
                 email=data.email,
                 password=password_hash,
                 first_name=data.first_name,
                 last_name=data.last_name,
+                active=False,
+                is_admin=False,
             )
-            await self._issue_code(user, "registration")
-        return UserRead.model_validate(user)
+            profile = UserRead.model_validate(user)
+            code = await self._issue_code(user, "registration")
+        await self._send_code(profile.email, "registration", code)
+        return profile
 
-    async def resend_registration_code(self, user_id: int) -> None:
-        async with self.session.begin_nested():
-            user = await self._require_user(user_id, active=False)
-            await self._issue_code(user, "registration")
+    async def resend_registration_code(self, email: str) -> None:
+        async with self.session.begin():
+            user = await self.users.get_by_email(email, for_update=True)
+            if user is None or user.active:
+                return
+            code = await self._issue_code(user, "registration")
+        await self._send_code(email, "registration", code)
 
-    async def confirm_registration(self, user_id: int, code: str) -> bool:
-        user = await self._require_user(user_id, active=False)
-        if not await self._check_code(user_id, code, "registration"):
-            return False
-        user.active = True
-        await self.codes.remove_for_user(user_id)
-        return True
+    async def confirm_registration(self, email: str, code: str) -> bool:
+        async with self.session.begin():
+            user = await self.users.get_by_email(email, for_update=True)
+            if user is None or user.active:
+                return False
+            if not await self._check_code(user.id, code, "registration"):
+                return False
+            user.active = True
+            user.email_verified = True
+            await self.codes.remove_for_user(user.id)
+            return True
 
     async def update_profile(self, user_id: int, profile: UserProfileUpdate) -> UserRead:
-        user = await self._require_user(user_id, active=True)
         changes = profile.model_dump(exclude_unset=True)
-        if changes:
-            user = await self.users.update(user_id, **changes)
-        return UserRead.model_validate(user)
+        if not changes:
+            return await self.get(user_id)
+        user = await self.users.update_active_profile(user_id, **changes)
+        if user is None:
+            raise AccessDeniedError("Account unavailable")
+        result = UserRead.model_validate(user)
+        await self.session.commit()
+        return result
 
-    async def request_deletion(self, user_id: int) -> None:
-        async with self.session.begin_nested():
-            user = await self._require_user(user_id, active=True)
-            await self._issue_code(user, "deletion")
+    async def request_deletion(self, user_id: int, current_password: str) -> None:
+        async with self.session.begin():
+            user = await self._reauthenticate(user_id, current_password)
+            if not user.email_verified:
+                raise AccessDeniedError("Account email must be verified")
+            email = user.email
+            code = await self._issue_code(user, "deletion")
+        await self._send_code(email, "deletion", code)
 
-    async def confirm_deletion(self, user_id: int, code: str) -> bool:
-        await self._require_user(user_id, active=True)
-        if not await self._check_code(user_id, code, "deletion"):
-            return False
-        await self.users.delete(user_id)
-        return True
+    async def confirm_deletion(
+        self, user_id: int, current_password: str, code: str
+    ) -> bool:
+        async with self.session.begin():
+            user = await self._reauthenticate(user_id, current_password)
+            if not user.email_verified or not await self._check_code(
+                user_id, code, "deletion"
+            ):
+                return False
+            # Match the session lock order used by bulk revocation before cascade.
+            await self.sessions.for_user_for_update(user_id)
+            await self.users.delete(user_id)
+            return True
 
-    async def request_password_reset(self, user_id: int) -> None:
-        async with self.session.begin_nested():
-            user = await self._require_user(user_id, active=True)
-            await self._issue_code(user, "password_reset")
+    async def request_password_reset(self, email: str) -> None:
+        async with self.session.begin():
+            user = await self.users.get_by_email(email, for_update=True)
+            if user is None or not user.active or not user.email_verified:
+                return
+            code = await self._issue_code(user, "password_reset")
+        await self._send_code(email, "password_reset", code)
 
     async def confirm_password_reset(
-        self, user_id: int, code: str, new_password: str
+        self, email: str, code: str, new_password: str
     ) -> bool:
-        if not new_password:
-            raise ValueError("Password must not be empty")
-        async with self.session.begin_nested():
-            user = await self._require_user(user_id, active=True)
-            if not await self._check_code(user_id, code, "password_reset"):
+        async with self.session.begin():
+            user = await self.users.get_by_email(email, for_update=True)
+            if user is None or not user.active or not user.email_verified:
                 return False
-            user.password = hash_password(new_password)
-            await self.password_reset_codes.remove_for_user(user_id)
-        return True
+            if not await self._check_code(user.id, code, "password_reset"):
+                return False
+            await self._set_password(user, new_password)
+            return True
 
-    async def _require_user(self, user_id: int, *, active: bool) -> UserModel:
+    async def change_password(
+        self, user_id: int, current_password: str, new_password: str
+    ) -> None:
+        async with self.session.begin():
+            user = await self._reauthenticate(user_id, current_password)
+            await self._set_password(user, new_password)
+
+    async def _set_password(self, user: UserModel, new_password: str) -> None:
+        user.password = await to_thread(hash_password, new_password)
+        await self.password_reset_codes.remove_for_user(user.id)
+        sessions = await self.sessions.for_user_for_update(user.id)
+        now = datetime.now(UTC)
+        active_sessions = []
+        for auth_session in sessions:
+            if auth_session.revoked_at is None:
+                auth_session.revoked_at = now
+                active_sessions.append(auth_session.id)
+        await self.refresh_tokens.remove_active(*active_sessions)
+
+    async def _require_user(self, user_id: int) -> UserModel:
         user = await self.users.get_for_update(user_id)
-        if user is None:
-            raise NotFoundError(f"User id={user_id} not found")
-        if user.active != active:
-            raise AccessDeniedError("Account state does not allow this operation")
+        if user is None or not user.active:
+            raise AccessDeniedError("Account unavailable")
         return user
 
-    async def _issue_code(self, user: UserModel, purpose: CodePurpose) -> None:
+    async def _reauthenticate(self, user_id: int, password: str) -> UserModel:
+        user = await self._require_user(user_id)
+        if not await to_thread(verify_password, password, user.password):
+            raise AccessDeniedError("Invalid credentials")
+        return user
+
+    async def _issue_code(self, user: UserModel, purpose: CodePurpose) -> str:
         codes = self.password_reset_codes if purpose == "password_reset" else self.codes
         current = await codes.get_for_user(user.id)
         now = datetime.now(UTC)
@@ -141,9 +195,15 @@ class UserService:
             expires_at=now + CODE_TTL,
             created_at=now,
         )
-        await self.email_service.send(
-            CODE_TITLES[purpose], f"Ваш код: {code}. Він діє 5 хвилин.", user.email
-        )
+        return code
+
+    async def _send_code(self, email: str, purpose: CodePurpose, code: str) -> None:
+        try:
+            await self.email_service.send(
+                CODE_TITLES[purpose], f"Ваш код: {code}. Він діє 5 хвилин.", email
+            )
+        except (SMTPException, OSError, TimeoutError) as exc:
+            logger.warning("Email delivery failed for %s (%s)", purpose, type(exc).__name__)
 
     async def _check_code(self, user_id: int, code: str, purpose: CodePurpose) -> bool:
         codes = self.password_reset_codes if purpose == "password_reset" else self.codes

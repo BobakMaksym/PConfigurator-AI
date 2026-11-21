@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.models import EmailVerificationCodeModel, PasswordResetCodeModel, UserModel
@@ -10,6 +10,25 @@ from app.repos.base import BaseRepo
 
 class UserRepo(BaseRepo):
     model = UserModel
+
+    async def update_active_profile(
+        self, user_id: int, **changes: str | None
+    ) -> UserModel | None:
+        stmt = (
+            update(UserModel)
+            .where(UserModel.id == user_id, UserModel.active.is_(True))
+            .values(**changes)
+            .returning(UserModel)
+        )
+        return await self.session.scalar(stmt)
+
+    async def get_by_email(
+        self, email: str, *, for_update: bool = False
+    ) -> UserModel | None:
+        stmt = select(UserModel).where(UserModel.email == email)
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        return await self.session.scalar(stmt)
 
     async def get_for_update(self, user_id: int) -> UserModel | None:
         stmt = (

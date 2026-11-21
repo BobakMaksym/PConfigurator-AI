@@ -6,7 +6,7 @@ import aiosmtplib
 
 from app.config.settings import Settings
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error.email")
 
 
 class EmailService(ABC):
