@@ -23,7 +23,7 @@ _COMPONENT_REPOS: dict[str, Type[BaseComponentRepo]] = {
 }
 
 
-class ConfigUpdDict(TypedDict):
+class ConfigUpdDict(TypedDict, total=False):
     cpu_id: int | None
     gpu_id: int | None
     ram_id: int | None
