@@ -1,5 +1,6 @@
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi_filter import FilterDepends
 from fastapi_filter.contrib.sqlalchemy import Filter
@@ -19,15 +20,15 @@ from app.filters.components import (
     PsuFilter,
     SsdFilter,
 )
-from app.repos.components import (
-    BaseComponentRepo,
-    CpuRepo,
-    GpuRepo,
-    RamRepo,
-    MbRepo,
-    PsuRepo,
-    SsdRepo,
-)
+# from app.repos.components import (
+#     BaseComponentRepo,
+#     CpuRepo,
+#     GpuRepo,
+#     RamRepo,
+#     MbRepo,
+#     PsuRepo,
+#     SsdRepo,
+# )
 from app.repos.configuration import ConfigurationRepo
 from app.repos.es_components import ElasticsearchComponentRepo
 from app.schemas.build import (
@@ -39,14 +40,22 @@ from app.schemas.build import (
     SsdRead,
 )
 from app.services.configuration import ConfigurationService
-from app.services.es_components import (
+from app.services.search_indexes.elasticsearch.es_components import (
+    ComponentSearchCriteria,
     ComponentSearchRequest,
+    CpuFacetsRequest,
     CpuSearchRequest,
     ElasticsearchComponentService,
+    FacetBucket,
+    GpuFacetsRequest,
     GpuSearchRequest,
+    MotherboardFacetsRequest,
     MotherboardSearchRequest,
+    PsuFacetsRequest,
     PsuSearchRequest,
+    RamFacetsRequest,
     RamSearchRequest,
+    SsdFacetsRequest,
     SsdSearchRequest,
 )
 from app.routers.configuration import get_user
@@ -79,12 +88,12 @@ def make_find_endpoint(
     )(endpoint)
 
 
-make_find_endpoint("cpu", CpuFilter, CpuRepo, CpuRead)
-make_find_endpoint("gpu", GpuFilter, GpuRepo, GpuRead)
-make_find_endpoint("ram", RamFilter, RamRepo, RamRead)
-make_find_endpoint("mb", MotherboardFilter, MbRepo, MotherboardRead)
-make_find_endpoint("psu", PsuFilter, PsuRepo, PsuRead)
-make_find_endpoint("ssd", SsdFilter, SsdRepo, SsdRead)
+# make_find_endpoint("cpu", CpuFilter, CpuRepo, CpuRead)
+# make_find_endpoint("gpu", GpuFilter, GpuRepo, GpuRead)
+# make_find_endpoint("ram", RamFilter, RamRepo, RamRead)
+# make_find_endpoint("mb", MotherboardFilter, MbRepo, MotherboardRead)
+# make_find_endpoint("psu", PsuFilter, PsuRepo, PsuRead)
+# make_find_endpoint("ssd", SsdFilter, SsdRepo, SsdRead)
 
 
 def make_find_compatible_endpoint(
@@ -164,3 +173,48 @@ make_es_search_endpoint("ram", RamSearchRequest)
 make_es_search_endpoint("motherboard", MotherboardSearchRequest)
 make_es_search_endpoint("psu", PsuSearchRequest)
 make_es_search_endpoint("ssd", SsdSearchRequest)
+
+
+def make_es_facets_endpoint(
+    component_type: ComponentType,
+    request_model: type[ComponentSearchCriteria],
+) -> None:
+    async def endpoint(
+        criteria: request_model,
+        session: Session,
+        user_id: Annotated[int, Depends(get_user)],
+        request: Request,
+    ) -> dict[str, list[FacetBucket]]:
+        service = ElasticsearchComponentService(
+            ElasticsearchComponentRepo(request.app.state.elasticsearch_client),
+            ConfigurationRepo(session),
+        )
+        try:
+            return await service.facets(component_type, criteria, user_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=error.msg) from error
+        except httpx.TimeoutException as error:
+            raise HTTPException(status_code=504, detail="Elasticsearch timed out") from error
+        except httpx.RequestError as error:
+            raise HTTPException(status_code=503, detail="Elasticsearch is unavailable") from error
+        except httpx.HTTPStatusError as error:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Elasticsearch returned HTTP {error.response.status_code} for {component_type} facets",
+            ) from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    endpoint.__name__ = f"get_{component_type}_facets"
+    router.post(
+        f"/{component_type}/facets",
+        summary=f"Get {component_type.upper()} facets in Elasticsearch",
+    )(endpoint)
+
+
+make_es_facets_endpoint("cpu", CpuFacetsRequest)
+make_es_facets_endpoint("gpu", GpuFacetsRequest)
+make_es_facets_endpoint("ram", RamFacetsRequest)
+make_es_facets_endpoint("motherboard", MotherboardFacetsRequest)
+make_es_facets_endpoint("psu", PsuFacetsRequest)
+make_es_facets_endpoint("ssd", SsdFacetsRequest)
