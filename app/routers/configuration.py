@@ -8,6 +8,7 @@ from app.exception import NotFoundError
 from app.repos.configuration import ConfigurationRepo
 from app.schemas.build import BuildRead, ConfigurationUpdate
 from app.services.configuration import ConfigurationService
+from app.routers.dependencies.auth_dependencies import get_current_user_id as get_user
 
 router = APIRouter(
     prefix="/configuration",
@@ -15,10 +16,6 @@ router = APIRouter(
 )
 
 Session = Annotated[AsyncSession, Depends(get_session())]
-
-
-def get_user() -> int:
-    return 1
 
 
 @router.get("/{config_id}", response_model=BuildRead)

@@ -58,7 +58,7 @@ from app.services.search_indexes.elasticsearch.es_components import (
     SsdFacetsRequest,
     SsdSearchRequest,
 )
-from app.routers.configuration import get_user
+from app.routers.dependencies.auth_dependencies import get_current_user_id as get_user
 
 router = APIRouter(prefix="/components", tags=["components"])
 
