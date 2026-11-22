@@ -1,94 +1,80 @@
-"""Validate manual filters against the indexed component fields."""
+"""Typed search filters for the Elasticsearch component indices."""
 
-from __future__ import annotations
-
-import re
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel
-from sqlalchemy import Boolean, DateTime, Integer, String
+from pydantic import AfterValidator, ConfigDict
 
-from app.models.components import (
-    CpuModel, GpuModel, MotherboardModel, PsuModel, RamModel, SsdModel,
+from app.filters.common_components import (
+    CommonComponentFilters,
+    CpuCommonFilters,
+    GpuCommonFilters,
+    MotherboardCommonFilters,
+    PsuCommonFilters,
+    RamCommonFilters,
+    SsdCommonFilters,
 )
 
 ComponentType = Literal["cpu", "gpu", "ram", "motherboard", "psu", "ssd"]
-MODELS = {
-    "cpu": CpuModel,
-    "gpu": GpuModel,
-    "ram": RamModel,
-    "motherboard": MotherboardModel,
-    "psu": PsuModel,
-    "ssd": SsdModel,
-}
 
 
-class FilterCondition(BaseModel):
-    field: str
-    op: Literal["eq", "in", "gte", "lte"] = "eq"
-    value: Any
-
-
-def _field_type(component_type: ComponentType, field: str) -> tuple[str, str]:
-    if field.startswith("extra_data."):
-        key = field.removeprefix("extra_data.")
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", key):
-            raise ValueError("Invalid extra_data key")
-        return field, "extra"
-    column = MODELS[component_type].__table__.columns.get(field)
-    if column is None or field == "extra_data":
-        raise ValueError(f"Unknown filter field for {component_type}: {field}")
-    if field in {"manufacturer", "model"}:
-        return f"{field}.keyword", "string"
-    for sql_type, kind in (
-        (Boolean, "boolean"), (Integer, "number"),
-        (DateTime, "date"), (String, "string"),
-    ):
-        if isinstance(column.type, sql_type):
-            return field, kind
-    if field == "supported_ram_types" and component_type == "cpu":
-        return field, "string"
-    raise ValueError(f"Unsupported filter field: {field}")
-
-
-def _cast(value: Any, kind: str) -> Any:
-    if kind == "extra":
-        if type(value) is bool:
-            return str(value).lower()
-        if type(value) in (str, int):
-            return str(value)
-        raise ValueError("Expected a scalar extra_data value")
-    expected = {"boolean": bool, "number": int, "string": str, "date": str}[kind]
-    if not isinstance(value, expected) or (
-        expected in (bool, int) and type(value) is not expected
-    ):
-        raise ValueError(f"Expected {expected.__name__} for {kind} filter")
-    if kind == "date":
-        try:
-            datetime.fromisoformat(value.replace("Z", "+00:00"))
-        except ValueError as error:
-            raise ValueError("Expected an ISO 8601 date") from error
+def _iso_date(value: str) -> str:
+    try:
+        datetime.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError("Expected an ISO 8601 date") from error
     return value
 
 
-def compile_manual_filters(
-    component_type: ComponentType, filters: list[FilterCondition]
-) -> list[dict[str, Any]]:
-    result = []
-    for condition in filters:
-        field, kind = _field_type(component_type, condition.field)
-        if condition.op in ("gte", "lte"):
-            if kind not in ("number", "date"):
-                raise ValueError(f"Range filter is not supported for {condition.field}")
-            result.append({"range": {field: {condition.op: _cast(condition.value, kind)}}})
-        elif condition.op == "in":
-            if not isinstance(condition.value, list):
-                raise ValueError("'in' requires a list")
-            result.append({"terms": {field: [_cast(v, kind) for v in condition.value]}})
+IsoDate = Annotated[str, AfterValidator(_iso_date)]
+
+
+class BaseSearchFilters(CommonComponentFilters):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    created_at__gte: IsoDate | None = None
+    created_at__lte: IsoDate | None = None
+    updated_at__gte: IsoDate | None = None
+    updated_at__lte: IsoDate | None = None
+
+
+class CpuSearchFilters(CpuCommonFilters, BaseSearchFilters):
+    supported_ram_types__in: list[str] | None = None
+
+
+class GpuSearchFilters(GpuCommonFilters, BaseSearchFilters):
+    pass
+
+
+class RamSearchFilters(RamCommonFilters, BaseSearchFilters):
+    pass
+
+
+class MotherboardSearchFilters(MotherboardCommonFilters, BaseSearchFilters):
+    pass
+
+
+class PsuSearchFilters(PsuCommonFilters, BaseSearchFilters):
+    pass
+
+
+class SsdSearchFilters(SsdCommonFilters, BaseSearchFilters):
+    pass
+
+
+def compile_manual_filters(filters: BaseSearchFilters) -> list[dict[str, Any]]:
+    """Convert validated and explicitly declared fields into filter clauses."""
+    conditions: list[dict[str, Any]] = []
+    for name, value in filters.model_dump(mode="json", exclude_none=True).items():
+        field, _, operator = name.partition("__")
+        if field in {"manufacturer", "model"}:
+            field += ".keyword"
+        if operator in {"gte", "lte"}:
+            conditions.append({"range": {field: {operator: value}}})
+        elif operator == "in":
+            conditions.append({"terms": {field: value}})
+        elif not operator:
+            conditions.append({"term": {field: value}})
         else:
-            result.append({"term": {field: _cast(condition.value, kind)}})
-    return result
-
-
-__all__ = ["ComponentType", "FilterCondition", "compile_manual_filters"]
+            raise ValueError(f"Unsupported search filter: {name!r}")
+    return conditions

@@ -1,8 +1,10 @@
+from collections.abc import Iterable
 from typing import Any
 
 from fastapi_filter.contrib.sqlalchemy import Filter
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import Sequence, delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.pagination import BasePaginator, LimitOffsetPaginator
 
@@ -22,8 +24,10 @@ class BaseRepo:
     async def get_paginated_results(
         self,
         filters: Filter | None = None,
+        *,
+        conditions: Iterable[ColumnElement[bool]] = (),
     ):
-        stmt = select(self.model)
+        stmt = select(self.model).where(*conditions)
         if filters is not None:
             stmt = filters.sort(filters.filter(stmt))
         stmt = self.paginator.apply(stmt, self.model)

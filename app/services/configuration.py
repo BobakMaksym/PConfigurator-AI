@@ -1,14 +1,26 @@
 from copy import deepcopy
-from typing import TypedDict
+from typing import Type, TypedDict
 
-from app.exception import NotFoundError, AccessDeniedError
+from app.exception import AccessDeniedError, NotFoundError
+from app.filters.components import BaseComponentFilter
+from app.pagination import BasePaginator, LimitOffsetPaginator, PagePaginator
+from app.repos.components import BaseComponentRepo, CpuRepo, GpuRepo, MbRepo, PsuRepo, RamRepo, SsdRepo
 from app.repos.configuration import ConfigurationRepo
 from app.repos.user import UserRepo
+from app.rules_engine.compilers.sql import compile_sql_conditions
 from app.rules_engine.rule_set import RULES
 from app.rules_engine.validator import ConfigurationValidator
 from app.schemas.build import BuildRead
 
 config_validator = ConfigurationValidator(rules=RULES)
+_COMPONENT_REPOS: dict[str, Type[BaseComponentRepo]] = {
+    "cpu": CpuRepo,
+    "gpu": GpuRepo,
+    "ram": RamRepo,
+    "motherboard": MbRepo,
+    "psu": PsuRepo,
+    "ssd": SsdRepo,
+}
 
 
 class ConfigUpdDict(TypedDict):
@@ -72,3 +84,35 @@ class ConfigurationService:
 
         id = await self.conf_repo.delete(id)
         return id
+
+    async def search_compatible_components(
+        self,
+        config_id: int,
+        user_id: int,
+        component_type: str,
+        filters: BaseComponentFilter | None = None,
+        *,
+        paginator: BasePaginator | None = None,
+    ):
+        """Return a page of candidates that pass all known compatibility checks."""
+        repo_class = _COMPONENT_REPOS.get(component_type)
+        if repo_class is None:
+            raise ValueError(f"Unknown component type: {component_type!r}")
+        if filters is not None and filters.Constants.model is not repo_class.model:
+            raise ValueError(f"Filters must match component type {component_type!r}")
+
+        configuration = await self.conf_repo.get_by_id(id=config_id, user_id=user_id)
+        if configuration is None:
+            raise NotFoundError(f"Configuration id={config_id} not found")
+
+        conditions = compile_sql_conditions(
+            RULES,
+            target=component_type,
+            model=repo_class.model,
+            configuration=configuration,
+        )
+        repo = repo_class(
+            self.conf_repo.session,
+            paginator=paginator if paginator is not None else LimitOffsetPaginator(),
+        )
+        return await repo.get_paginated_results(filters, conditions=conditions)
