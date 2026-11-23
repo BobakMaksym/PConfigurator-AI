@@ -3,7 +3,6 @@ from typing import Literal
 from pydantic import PositiveInt, SecretBytes
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 PASSWORD_HASH_ITERATIONS = 600_000
 
 
@@ -49,6 +48,9 @@ class Settings(BaseSettings):
 
     # Logger
     LOG_LEVEL: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
+
+    # API Keys
+    OPENAI_API_KEY: str
 
 
 settings = Settings()
