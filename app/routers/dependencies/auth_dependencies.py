@@ -17,9 +17,7 @@ from app.services.user import UserService
 def check_origin(request: Request) -> None:
     if request.method in {"GET", "HEAD", "OPTIONS"}:
         return
-    if not settings.AUTH_ORIGIN or request.headers.getlist("origin") != [
-        settings.AUTH_ORIGIN
-    ]:
+    if request.headers.get("origin") not in settings.AUTH_ORIGIN:
         raise HTTPException(403, "Invalid origin")
 
 
@@ -91,8 +89,7 @@ class WebSocketIdentity:
 async def get_websocket_identity(
     websocket: WebSocket, access_token: AccessCookie = None
 ) -> WebSocketIdentity:
-    origins = websocket.headers.getlist("origin")
-    if origins and origins != [settings.AUTH_ORIGIN]:
+    if websocket.headers.get("origin") not in settings.AUTH_ORIGIN:
         raise WebSocketException(code=1008, reason="Invalid origin")
 
     try:
