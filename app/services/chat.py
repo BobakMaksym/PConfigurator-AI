@@ -66,15 +66,33 @@ class ChatSessionService:
         self._db = session_factory
         self._client = client
 
-    async def _lock_chat(
-        self, db: AsyncSession, *, create: bool = False
-    ) -> AgentSessionModel | None:
-        if create:
-            await db.execute(
-                insert(AgentSessionModel)
-                .values(session_id=self.session_id)
-                .on_conflict_do_nothing(index_elements=[AgentSessionModel.session_id])
+    @staticmethod
+    async def create(db: AsyncSession, *, configuration_id: int, user_id: int) -> None:
+        await db.execute(
+            insert(AgentSessionModel).values(
+                session_id=f"pc-builder:{user_id}:{configuration_id}",
+                configuration_id=configuration_id,
             )
+        )
+
+    @staticmethod
+    async def delete(db: AsyncSession, *, configuration_id: int) -> None:
+        await db.execute(
+            delete(AgentSessionModel).where(AgentSessionModel.configuration_id == configuration_id)
+        )
+
+    @staticmethod
+    async def get_session_id(db: AsyncSession, configuration_id: int) -> str:
+        session_id = await db.scalar(
+            select(AgentSessionModel.session_id).where(
+                AgentSessionModel.configuration_id == configuration_id
+            )
+        )
+        if session_id is None:
+            raise NotFoundError("Chat not found")
+        return session_id
+
+    async def _lock_chat(self, db: AsyncSession) -> AgentSessionModel | None:
         return await db.scalar(
             select(AgentSessionModel)
             .where(AgentSessionModel.session_id == self.session_id)
@@ -131,16 +149,20 @@ class ChatSessionService:
         while True:
             async with self._db.begin() as db:
                 session = await self._lock_chat(db)
-                revision = session.revision if session is not None else None
-                context = await self._read_context(db) if session is not None else []
+                if session is None:
+                    raise NotFoundError("Chat not found")
+                revision = session.revision
+                context = await self._read_context(db)
 
             compacted = await self._compact_if_needed(
                 context, incoming, model=model, instructions=instructions, tools=tools
             )
 
             async with self._db.begin() as db:
-                session = await self._lock_chat(db, create=revision is None)
-                if session is None or session.revision != (revision or 0):
+                session = await self._lock_chat(db)
+                if session is None:
+                    raise NotFoundError("Chat not found")
+                if session.revision != revision:
                     continue
 
                 if compacted is not None:

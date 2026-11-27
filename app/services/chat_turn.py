@@ -96,11 +96,12 @@ class ChatTurnService:
     async def stream(
         self, user_id: int, config_id: int, message: str
     ) -> AsyncGenerator[ChatTurnEvent, None]:
-        chat = ChatSessionService(
-            f"pc-builder:{user_id}:{config_id}", session_factory=self._db, client=self._client
-        )
         async with self._db() as db:
             current = await get_current_configuration(self._agent_context(db, user_id, config_id))
+            session_id = await ChatSessionService.get_session_id(db, config_id)
+        chat = ChatSessionService(
+            session_id, session_factory=self._db, client=self._client
+        )
         agent = pc_builder_agent.clone(
             instructions=f"{pc_builder_agent.instructions}\n\nПоточна збірка (YAML)\n{current}"
         )

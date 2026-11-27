@@ -6,9 +6,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
 from app.exception import NotFoundError
 from app.repos.configuration import ConfigurationRepo
+from app.routers.dependencies.auth_dependencies import get_current_user_id as get_user
 from app.schemas.build import BuildRead, ConfigurationUpdate
 from app.services.configuration import ConfigurationService
-from app.routers.dependencies.auth_dependencies import get_current_user_id as get_user
+from app.usecases.configuration import (
+    create_configuration_with_chat,
+    delete_configuration_with_chat,
+)
 
 router = APIRouter(
     prefix="/configuration",
@@ -63,12 +67,8 @@ async def create_configuration(
     user_id: Annotated[int, Depends(get_user)],
     session: Session,
 ):
-    conf_repo = ConfigurationRepo(session)
-    conf_service = ConfigurationService(conf_repo)
-
     try:
-        config_id = await conf_service.create(user_id=user_id)
-        return config_id
+        return await create_configuration_with_chat(session, user_id=user_id)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
 
@@ -79,11 +79,8 @@ async def delete_configuration(
     user_id: Annotated[int, Depends(get_user)],
     session: Session,
 ):
-    conf_repo = ConfigurationRepo(session)
-    conf_service = ConfigurationService(conf_repo)
-
     try:
-        await conf_service.delete(id=config_id, user_id=user_id)
+        await delete_configuration_with_chat(session, config_id=config_id, user_id=user_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
