@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import cast
 
@@ -15,6 +16,7 @@ from app.models.chat import (
     AgentSessionModel,
     ChatMessageModel,
 )
+from app.models.configuration import BuildModel
 from app.pagination import BasePaginator, LimitOffsetPaginator
 
 COMPACTION_THRESHOLD = 50_000
@@ -80,6 +82,24 @@ class ChatSessionService:
             raise NotFoundError("Chat not found")
         return session_id
 
+    @staticmethod
+    async def find_owned_session_id(
+        db: AsyncSession, *, configuration_id: int, user_id: int
+    ) -> int | None:
+        stmt = (
+            select(AgentSessionModel.id)
+            .select_from(BuildModel)
+            .outerjoin(
+                AgentSessionModel, AgentSessionModel.configuration_id == BuildModel.id
+            )
+            .where(BuildModel.id == configuration_id, BuildModel.user_id == user_id)
+        )
+        result = await db.execute(stmt)
+        row = result.one_or_none()
+        if row is None:
+            raise NotFoundError(f"Configuration id={configuration_id} not found")
+        return row[0]
+
     async def _lock_chat(self, db: AsyncSession) -> AgentSessionModel | None:
         return await db.scalar(
             select(AgentSessionModel)
@@ -114,14 +134,18 @@ class ChatSessionService:
             return await self._read_context(db)
 
     async def get_messages(
-        self, paginator: BasePaginator | None = None
+        self,
+        paginator: BasePaginator | None = None,
+        *,
+        db: AsyncSession | None = None,
     ) -> list[ChatMessageModel]:
         stmt = self._history().order_by(
             ChatMessageModel.created_at.desc(), ChatMessageModel.position.desc()
         )
         paginator = paginator if paginator is not None else LimitOffsetPaginator()
-        async with self._db() as db:
-            return list(await db.scalars(paginator.apply(stmt, ChatMessageModel)))
+        session_context = nullcontext(db) if db is not None else self._db()
+        async with session_context as session:
+            return list(await session.scalars(paginator.apply(stmt, ChatMessageModel)))
 
     async def start_turn(
         self,

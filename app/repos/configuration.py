@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -27,6 +28,15 @@ class ConfigurationRepo(BaseRepo):
         )
         result = await self.session.execute(self._with_components(stmt))
         return result.scalar_one_or_none()
+
+    async def list_owned(self, user_id: int) -> Sequence[BuildModel]:
+        stmt = self._with_components(
+            select(BuildModel)
+            .where(BuildModel.user_id == user_id)
+            .order_by(BuildModel.id.desc())
+        )
+        result = await self.session.scalars(self.paginator.apply(stmt, BuildModel))
+        return result.all()
 
     async def delete_owned(self, id: int, user_id: int) -> int:
         stmt = delete(BuildModel).where(BuildModel.id == id, BuildModel.user_id == user_id)

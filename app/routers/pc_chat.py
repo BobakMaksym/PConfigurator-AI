@@ -1,19 +1,60 @@
 import logging
 from contextlib import aclosing
+from typing import Annotated
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, WebSocketException
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    WebSocket,
+    WebSocketDisconnect,
+    WebSocketException,
+    status,
+)
 from openai import AsyncOpenAI
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.settings import settings
-from app.database import SessionFactory
+from app.database import SessionFactory, get_session
 from app.exception import NotFoundError
+from app.pagination import LimitOffsetPaginator
 from app.repos.configuration import ConfigurationRepo
-from app.routers.dependencies.auth_dependencies import CurrentWebSocketIdentity
-from app.services.chat import ChatChangedError
+from app.routers.dependencies.auth_dependencies import (
+    CurrentUserId,
+    CurrentWebSocketIdentity,
+)
+from app.schemas.chat import ChatMessageRead
+from app.services.chat import ChatChangedError, ChatSessionService
 from app.services.chat_turn import ChatTurnService
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+@router.get(
+    "/configuration/{config_id}/chat",
+    response_model=list[ChatMessageRead],
+    tags=["configuration"],
+    description="Load visible chat messages for this configuration, newest first.",
+)
+async def get_chat_history(
+    config_id: int,
+    user_id: CurrentUserId,
+    db: Annotated[AsyncSession, Depends(get_session())],
+    paginator: Annotated[LimitOffsetPaginator, Depends()],
+) -> list[ChatMessageRead]:
+    try:
+        session_id = await ChatSessionService.find_owned_session_id(
+            db, configuration_id=config_id, user_id=user_id
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.msg) from exc
+
+    if session_id is None:
+        return []
+    chat = ChatSessionService(session_id, session_factory=SessionFactory)
+    messages = await chat.get_messages(paginator, db=db)
+    return [ChatMessageRead.from_message(message) for message in messages]
 
 
 async def _relay_turn(

@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.exception import NotFoundError
+from app.pagination import LimitOffsetPaginator
 from app.repos.configuration import ConfigurationRepo
 from app.routers.dependencies.auth_dependencies import get_current_user_id as get_user
 from app.schemas.build import BuildRead, ConfigurationUpdate
@@ -17,6 +18,20 @@ router = APIRouter(
 )
 
 Session = Annotated[AsyncSession, Depends(get_session())]
+
+
+@router.get(
+    "/",
+    response_model=list[BuildRead],
+    description="List the current user's saved configurations, newest first.",
+)
+async def list_configurations(
+    user_id: Annotated[int, Depends(get_user)],
+    session: Session,
+    paginator: Annotated[LimitOffsetPaginator, Depends()],
+):
+    service = ConfigurationService(ConfigurationRepo(session, paginator=paginator))
+    return await service.list_owned(user_id)
 
 
 @router.get("/{config_id}", response_model=BuildRead)

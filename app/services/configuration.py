@@ -3,7 +3,8 @@ from typing import Type, TypedDict
 
 from app.exception import AccessDeniedError, NotFoundError
 from app.filters.components import BaseComponentFilter
-from app.pagination import BasePaginator, LimitOffsetPaginator, PagePaginator
+from app.models.configuration import BuildModel
+from app.pagination import BasePaginator, LimitOffsetPaginator
 from app.repos.components import BaseComponentRepo, CpuRepo, GpuRepo, MbRepo, PsuRepo, RamRepo, SsdRepo
 from app.repos.configuration import ConfigurationRepo
 from app.repos.user import UserRepo
@@ -49,13 +50,20 @@ class ConfigurationService:
         self.conf_repo = conf_repo
         self.user_repo = user_repo
 
+    @staticmethod
+    def _to_read(conf: BuildModel) -> BuildRead:
+        conf.errors = config_validator.validate(conf).errors
+        return BuildRead.model_validate(conf)
+
+    async def list_owned(self, user_id: int) -> list[BuildRead]:
+        return [self._to_read(conf) for conf in await self.conf_repo.list_owned(user_id)]
+
     async def get(self, id: int, user_id: int):
         conf = await self.conf_repo.get_by_id(id=id, user_id=user_id)
         if conf is None:
             raise NotFoundError(f"Configuration id={id} not found")
 
-        conf.errors = config_validator.validate(conf).errors
-        return BuildRead.model_validate(conf)
+        return self._to_read(conf)
 
     async def create(self, user_id: int) -> int:
         config = await self.conf_repo.create(user_id=user_id)
@@ -73,9 +81,7 @@ class ConfigurationService:
             conf_upd_dict = set_none_if_minus_one_helper(conf_upd_dict)
             conf = await self.conf_repo.update(id=id, **conf_upd_dict)
 
-        conf.errors = config_validator.validate(conf).errors
-
-        return BuildRead.model_validate(conf)
+        return self._to_read(conf)
 
     async def delete(self, id: int, user_id: int) -> int:
         deleted = await self.conf_repo.delete_owned(id=id, user_id=user_id)
