@@ -9,10 +9,7 @@ from app.repos.configuration import ConfigurationRepo
 from app.routers.dependencies.auth_dependencies import get_current_user_id as get_user
 from app.schemas.build import BuildRead, ConfigurationUpdate
 from app.services.configuration import ConfigurationService
-from app.usecases.configuration import (
-    create_configuration_with_chat,
-    delete_configuration_with_chat,
-)
+from app.usecases.configuration import create_configuration_with_chat
 
 router = APIRouter(
     prefix="/configuration",
@@ -79,8 +76,9 @@ async def delete_configuration(
     user_id: Annotated[int, Depends(get_user)],
     session: Session,
 ):
+    conf_service = ConfigurationService(ConfigurationRepo(session))
     try:
-        await delete_configuration_with_chat(session, config_id=config_id, user_id=user_id)
+        await conf_service.delete(id=config_id, user_id=user_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)

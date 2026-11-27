@@ -6,8 +6,7 @@ from agents import TResponseInputItem
 from agents.run_internal.items import normalize_input_items_for_api
 from openai import AsyncOpenAI
 from openai.types.responses import ToolParam
-from sqlalchemy import Delete, Select, delete, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Delete, Select, delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.exception import NotFoundError
@@ -57,7 +56,7 @@ class ChatSessionService:
 
     def __init__(
         self,
-        session_id: str,
+        session_id: int,
         *,
         session_factory: async_sessionmaker[AsyncSession],
         client: AsyncOpenAI | None = None,
@@ -67,24 +66,13 @@ class ChatSessionService:
         self._client = client
 
     @staticmethod
-    async def create(db: AsyncSession, *, configuration_id: int, user_id: int) -> None:
-        await db.execute(
-            insert(AgentSessionModel).values(
-                session_id=f"pc-builder:{user_id}:{configuration_id}",
-                configuration_id=configuration_id,
-            )
-        )
+    async def create(db: AsyncSession, *, configuration_id: int) -> None:
+        await db.execute(insert(AgentSessionModel).values(configuration_id=configuration_id))
 
     @staticmethod
-    async def delete(db: AsyncSession, *, configuration_id: int) -> None:
-        await db.execute(
-            delete(AgentSessionModel).where(AgentSessionModel.configuration_id == configuration_id)
-        )
-
-    @staticmethod
-    async def get_session_id(db: AsyncSession, configuration_id: int) -> str:
+    async def get_session_id(db: AsyncSession, configuration_id: int) -> int:
         session_id = await db.scalar(
-            select(AgentSessionModel.session_id).where(
+            select(AgentSessionModel.id).where(
                 AgentSessionModel.configuration_id == configuration_id
             )
         )
@@ -95,18 +83,18 @@ class ChatSessionService:
     async def _lock_chat(self, db: AsyncSession) -> AgentSessionModel | None:
         return await db.scalar(
             select(AgentSessionModel)
-            .where(AgentSessionModel.session_id == self.session_id)
+            .where(AgentSessionModel.id == self.session_id)
             .with_for_update()
         )
 
     def _context(self) -> Select[tuple[AgentMessageModel]]:
         return select(AgentMessageModel).where(
-            AgentMessageModel.session_id == self.session_id
+            AgentMessageModel.agent_session_id == self.session_id
         )
 
     def _history(self) -> Select[tuple[ChatMessageModel]]:
         return select(ChatMessageModel).where(
-            ChatMessageModel.session_id == self.session_id,
+            ChatMessageModel.agent_session_id == self.session_id,
             ChatMessageModel.type.in_(VISIBLE_TYPES),
         )
 
@@ -169,7 +157,7 @@ class ChatSessionService:
                     await db.execute(self._delete_context())
                     db.add(
                         AgentMessageModel(
-                            session_id=self.session_id,
+                            agent_session_id=self.session_id,
                             type="compaction",
                             message_data=compacted,
                         )
@@ -228,7 +216,7 @@ class ChatSessionService:
     ) -> list[AgentMessageModel]:
         rows = [
             AgentMessageModel(
-                session_id=self.session_id, type=get_item_type(item), message_data=item
+                agent_session_id=self.session_id, type=get_item_type(item), message_data=item
             )
             for item in items
         ]
@@ -239,7 +227,7 @@ class ChatSessionService:
         await db.flush()
         db.add_all(
             ChatMessageModel(
-                session_id=self.session_id,
+                agent_session_id=self.session_id,
                 position=row.position,
                 type=row.type,
                 message_data=row.message_data,
@@ -255,7 +243,7 @@ class ChatSessionService:
             message.message_data = _edit_user_text(message.message_data, new_msg)
             await db.execute(
                 delete(ChatMessageModel).where(
-                    ChatMessageModel.session_id == self.session_id,
+                    ChatMessageModel.agent_session_id == self.session_id,
                     ChatMessageModel.position > position,
                 )
             )
@@ -295,7 +283,7 @@ class ChatSessionService:
 
     def _delete_context(self) -> Delete:
         return delete(AgentMessageModel).where(
-            AgentMessageModel.session_id == self.session_id
+            AgentMessageModel.agent_session_id == self.session_id
         )
 
     async def _restore_context(self, db: AsyncSession) -> None:
@@ -303,7 +291,7 @@ class ChatSessionService:
         await db.flush()
         await db.execute(self._delete_context())
         history = self._history().with_only_columns(
-            ChatMessageModel.session_id,
+            ChatMessageModel.agent_session_id,
             ChatMessageModel.position,
             ChatMessageModel.type,
             ChatMessageModel.message_data,
@@ -311,7 +299,7 @@ class ChatSessionService:
         )
         await db.execute(
             insert(AgentMessageModel).from_select(
-                ["session_id", "position", "type", "message_data", "created_at"],
+                ["agent_session_id", "position", "type", "message_data", "created_at"],
                 history,
             )
         )
@@ -323,7 +311,7 @@ class ChatSessionService:
                 await db.execute(self._delete_context())
                 await db.execute(
                     delete(ChatMessageModel).where(
-                        ChatMessageModel.session_id == self.session_id
+                        ChatMessageModel.agent_session_id == self.session_id
                     )
                 )
                 session.revision += 1

@@ -10,7 +10,7 @@ from .base import Base
 class AgentSessionModel(Base):
     __tablename__ = "agent_sessions"
 
-    session_id: Mapped[str] = mapped_column(primary_key=True)
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     configuration_id: Mapped[int] = mapped_column(
         ForeignKey("builds.id", ondelete="CASCADE"),
         unique=True,
@@ -26,13 +26,13 @@ class AgentMessageModel(Base):
     __tablename__ = "agent_messages"
     __table_args__ = (
         Index(
-            "ix_agent_messages_session_position", "session_id", "position", unique=True
+            "ix_agent_messages_session_position", "agent_session_id", "position", unique=True
         ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    session_id: Mapped[str] = mapped_column(
-        ForeignKey("agent_sessions.session_id", ondelete="CASCADE")
+    agent_session_id: Mapped[int] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="CASCADE")
     )
     position: Mapped[int] = mapped_column(BigInteger, Identity(always=False))
     type: Mapped[str]
@@ -44,19 +44,19 @@ class ChatMessageModel(Base):
     __tablename__ = "chat_messages"
     __table_args__ = (
         Index(
-            "ix_chat_messages_session_position", "session_id", "position", unique=True
+            "ix_chat_messages_session_position", "agent_session_id", "position", unique=True
         ),
         Index(
             "ix_chat_messages_session_created_position",
-            "session_id",
+            "agent_session_id",
             "created_at",
             "position",
         ),
     )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
-    session_id: Mapped[str] = mapped_column(
-        ForeignKey("agent_sessions.session_id", ondelete="CASCADE")
+    agent_session_id: Mapped[int] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="CASCADE")
     )
     position: Mapped[int] = mapped_column(BigInteger)
     type: Mapped[str]

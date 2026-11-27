@@ -77,10 +77,6 @@ class ConfigurationService:
 
         return BuildRead.model_validate(conf)
 
-    async def lock_for_delete(self, id: int, user_id: int) -> None:
-        if not await self.conf_repo.lock_owned(id=id, user_id=user_id):
-            raise NotFoundError(f"Configuration id={id} not found")
-
     async def delete(self, id: int, user_id: int) -> int:
         deleted = await self.conf_repo.delete_owned(id=id, user_id=user_id)
         if not deleted:

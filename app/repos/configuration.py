@@ -28,14 +28,6 @@ class ConfigurationRepo(BaseRepo):
         result = await self.session.execute(self._with_components(stmt))
         return result.scalar_one_or_none()
 
-    async def lock_owned(self, id: int, user_id: int) -> bool:
-        stmt = (
-            select(BuildModel.id)
-            .where(BuildModel.id == id, BuildModel.user_id == user_id)
-            .with_for_update()
-        )
-        return await self.session.scalar(stmt) is not None
-
     async def delete_owned(self, id: int, user_id: int) -> int:
         stmt = delete(BuildModel).where(BuildModel.id == id, BuildModel.user_id == user_id)
         result = await self.session.execute(stmt)
