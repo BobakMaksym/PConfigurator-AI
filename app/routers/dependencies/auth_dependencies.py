@@ -1,7 +1,8 @@
 from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
 from typing import Annotated
 
-from fastapi import Cookie, Depends, HTTPException, Request
+from fastapi import Cookie, Depends, HTTPException, Request, WebSocket, WebSocketException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.settings import settings
@@ -77,6 +78,38 @@ def get_current_user_id(tokens: Tokens, access_token: AccessCookie = None) -> in
     return user_id
 
 
+@dataclass(frozen=True)
+class WebSocketIdentity:
+    tokens: TokenService
+    access_token: str = field(repr=False)
+    user_id: int
+
+    def is_valid(self) -> bool:
+        return self.tokens.user_id(self.access_token) == self.user_id
+
+
+async def get_websocket_identity(
+    websocket: WebSocket, access_token: AccessCookie = None
+) -> WebSocketIdentity:
+    origins = websocket.headers.getlist("origin")
+    if origins and origins != [settings.AUTH_ORIGIN]:
+        raise WebSocketException(code=1008, reason="Invalid origin")
+
+    try:
+        tokens = get_token_service()
+    except HTTPException as exc:
+        raise WebSocketException(code=1011, reason=exc.detail) from exc
+
+    try:
+        user_id = get_current_user_id(tokens, access_token)
+    except HTTPException as exc:
+        raise WebSocketException(code=1008, reason=exc.detail) from exc
+
+    assert access_token is not None
+    return WebSocketIdentity(tokens, access_token, user_id)
+
+
 Auth = Annotated[AuthService, Depends(get_auth_service)]
 Users = Annotated[UserService, Depends(get_user_service)]
 CurrentUserId = Annotated[int, Depends(get_current_user_id)]
+CurrentWebSocketIdentity = Annotated[WebSocketIdentity, Depends(get_websocket_identity)]
