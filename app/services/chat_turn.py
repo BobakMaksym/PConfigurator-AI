@@ -94,7 +94,7 @@ class ChatTurnService:
         )
 
     async def stream(
-        self, user_id: int, config_id: int, message: str
+        self, user_id: int, config_id: int, message: str, *, edit_position: int | None = None
     ) -> AsyncGenerator[ChatTurnEvent, None]:
         async with self._db() as db:
             current = await get_current_configuration(self._agent_context(db, user_id, config_id))
@@ -105,10 +105,13 @@ class ChatTurnService:
         agent = pc_builder_agent.clone(
             instructions=f"{pc_builder_agent.instructions}\n\nПоточна збірка (YAML)\n{current}"
         )
-        tools = Converter.convert_tools(agent.tools, [], model=agent.model).tools
-        saved = await chat.start_turn(
-            message, model=agent.model, instructions=agent.instructions, tools=tools
-        )
+        if edit_position is None:
+            tools = Converter.convert_tools(agent.tools, [], model=agent.model).tools
+            saved = await chat.start_turn(
+                message, model=agent.model, instructions=agent.instructions, tools=tools
+            )
+        else:
+            saved = await chat.edit_message(edit_position, message)
         yield MessageSaved(position=saved.position)
 
         async with self._db.begin() as db:

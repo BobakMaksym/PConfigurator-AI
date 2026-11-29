@@ -28,9 +28,17 @@ def get_item_type(item: TResponseInputItem) -> str:
     return f"{item['role']}_message" if item_type == "message" else item_type
 
 
+class ChatMessageNotFoundError(NotFoundError):
+    pass
+
+
+class ChatMessageNotEditableError(ValueError):
+    pass
+
+
 def _edit_user_text(item: dict, new_text: str) -> dict:
     if item.get("role") != "user":
-        raise ValueError("Only user text messages can be edited")
+        raise ChatMessageNotEditableError("Only user text messages can be edited")
 
     content = item.get("content")
     if isinstance(content, str):
@@ -39,7 +47,7 @@ def _edit_user_text(item: dict, new_text: str) -> dict:
         isinstance(part, dict) and part.get("type") == "input_text" for part in content
     ):
         return {**item, "content": [{"type": "input_text", "text": new_text}]}
-    raise ValueError("Only user text messages can be edited")
+    raise ChatMessageNotEditableError("Only user text messages can be edited")
 
 
 class ChatChangedError(Exception):
@@ -261,8 +269,15 @@ class ChatSessionService:
         )
         return rows
 
-    async def edit_message(self, position: int, new_msg: str) -> None:
-        async with self._db.begin() as db:
+    async def edit_message(
+        self,
+        position: int,
+        new_msg: str,
+        *,
+        db: AsyncSession | None = None,
+    ) -> SavedUserMessage:
+        session_context = nullcontext(db) if db is not None else self._db.begin()
+        async with session_context as db:
             session, message = await self._get_message_for_update(db, position)
             message.message_data = _edit_user_text(message.message_data, new_msg)
             await db.execute(
@@ -282,6 +297,7 @@ class ChatSessionService:
                 )
                 row.message_data = message.message_data
             session.revision += 1
+            return SavedUserMessage(position, session.revision, await self._read_context(db))
 
     async def delete_message(self, position: int) -> None:
         async with self._db.begin() as db:
@@ -302,7 +318,7 @@ class ChatSessionService:
             self._history().where(ChatMessageModel.position == position)
         )
         if session is None or message is None:
-            raise NotFoundError("Chat message not found")
+            raise ChatMessageNotFoundError("Chat message not found")
         return session, message
 
     def _delete_context(self) -> Delete:

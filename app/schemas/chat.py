@@ -1,9 +1,17 @@
 from datetime import datetime
 from typing import Literal, Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.chat import ChatMessageModel
+
+
+class ChatMessageEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    type: Literal["edit_message"]
+    position: int = Field(strict=True, gt=0, le=2**63 - 1)
+    text: str = Field(min_length=1)
 
 
 class ChatMessageRead(BaseModel):

@@ -1,3 +1,4 @@
+import json
 import logging
 from contextlib import aclosing
 from typing import Annotated
@@ -12,6 +13,7 @@ from fastapi import (
     status,
 )
 from openai import AsyncOpenAI
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.settings import settings
@@ -23,8 +25,13 @@ from app.routers.dependencies.auth_dependencies import (
     CurrentUserId,
     CurrentWebSocketIdentity,
 )
-from app.schemas.chat import ChatMessageRead
-from app.services.chat import ChatChangedError, ChatSessionService
+from app.schemas.chat import ChatMessageEdit, ChatMessageRead
+from app.services.chat import (
+    ChatChangedError,
+    ChatMessageNotEditableError,
+    ChatMessageNotFoundError,
+    ChatSessionService,
+)
 from app.services.chat_turn import ChatTurnService
 
 router = APIRouter()
@@ -58,12 +65,22 @@ async def get_chat_history(
 
 
 async def _relay_turn(
-    websocket: WebSocket, turns: ChatTurnService, user_id: int, config_id: int, message: str
+    websocket: WebSocket,
+    turns: ChatTurnService,
+    user_id: int,
+    config_id: int,
+    message: str,
+    *,
+    edit_position: int | None = None,
 ) -> None:
     try:
-        async with aclosing(turns.stream(user_id, config_id, message)) as events:
+        async with aclosing(turns.stream(user_id, config_id, message, edit_position=edit_position)) as events:
             async for event in events:
                 await websocket.send_json(event.model_dump())
+    except ChatMessageNotFoundError as exc:
+        await websocket.send_json({"type": "error", "code": "message_not_found", "message": exc.msg})
+    except ChatMessageNotEditableError as exc:
+        await websocket.send_json({"type": "error", "code": "message_not_editable", "message": str(exc)})
     except (WebSocketDisconnect, NotFoundError):
         raise
     except ChatChangedError:
@@ -110,7 +127,23 @@ async def configuration_chat(
                 if not message:
                     await websocket.send_json({"type": "error", "message": "Enter a message."})
                     continue
-                await _relay_turn(websocket, turns, user_id, config_id, message)
+                edit_position = None
+                try:
+                    payload = json.loads(message) if message.startswith("{") else None
+                except json.JSONDecodeError:
+                    payload = None
+                if isinstance(payload, dict) and payload.get("type") == "edit_message":
+                    try:
+                        edit = ChatMessageEdit.model_validate(payload)
+                    except ValidationError:
+                        await websocket.send_json(
+                            {"type": "error", "code": "invalid_command", "message": "Invalid edit command."}
+                        )
+                        continue
+                    message, edit_position = edit.text, edit.position
+                await _relay_turn(
+                    websocket, turns, user_id, config_id, message, edit_position=edit_position
+                )
         except WebSocketDisconnect:
             return
         except NotFoundError:
