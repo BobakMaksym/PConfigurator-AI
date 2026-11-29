@@ -3,7 +3,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.chat import ChatMessageModel
+from app.repos.chat import ChatMessageRecord
 
 
 class ChatMessageEdit(BaseModel):
@@ -21,7 +21,7 @@ class ChatMessageRead(BaseModel):
     created_at: datetime
 
     @classmethod
-    def from_message(cls, message: ChatMessageModel) -> Self:
+    def from_message(cls, message: ChatMessageRecord) -> Self:
         content = message.message_data.get("content")
         if isinstance(content, str):
             text = content

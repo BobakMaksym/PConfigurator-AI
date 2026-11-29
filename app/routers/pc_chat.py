@@ -20,6 +20,7 @@ from app.config.settings import settings
 from app.database import SessionFactory, get_session
 from app.exception import NotFoundError
 from app.pagination import LimitOffsetPaginator
+from app.repos.chat import ChatRepository
 from app.repos.configuration import ConfigurationRepo
 from app.routers.dependencies.auth_dependencies import (
     CurrentUserId,
@@ -30,7 +31,6 @@ from app.services.chat import (
     ChatChangedError,
     ChatMessageNotEditableError,
     ChatMessageNotFoundError,
-    ChatSessionService,
 )
 from app.services.chat_turn import ChatTurnService
 
@@ -50,17 +50,15 @@ async def get_chat_history(
     db: Annotated[AsyncSession, Depends(get_session())],
     paginator: Annotated[LimitOffsetPaginator, Depends()],
 ) -> list[ChatMessageRead]:
+    chat = ChatRepository(db)
     try:
-        session_id = await ChatSessionService.find_owned_session_id(
-            db, configuration_id=config_id, user_id=user_id
-        )
+        session_id = await chat.find_owned_session_id(configuration_id=config_id, user_id=user_id)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.msg) from exc
 
     if session_id is None:
         return []
-    chat = ChatSessionService(session_id, session_factory=SessionFactory)
-    messages = await chat.get_messages(paginator, db=db)
+    messages = await chat.get_messages(session_id, paginator)
     return [ChatMessageRead.from_message(message) for message in messages]
 
 
