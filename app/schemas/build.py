@@ -1,10 +1,12 @@
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     StrictInt,
+    StringConstraints,
     field_validator,
     model_validator,
 )
@@ -104,6 +106,16 @@ class BuildUpdate(BaseModel):
     ssd: int | None = Field(default=None, gt=0)
 
 
+class ConfigurationRename(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class ConfigurationNameRead(BaseModel):
+    name: str
+
+
 class ConfigurationUpdate(BaseModel):
     """Update components; use -1 to remove one."""
 
@@ -161,6 +173,7 @@ class BuildRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    name: str
     # user_id: int
     # created_at: datetime
     # updated_at: datetime

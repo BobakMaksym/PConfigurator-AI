@@ -83,6 +83,14 @@ class ConfigurationService:
 
         return self._to_read(conf)
 
+    async def rename(self, *, id: int, user_id: int, name: str) -> str:
+        if await self.conf_repo.get_by_id(id=id, user_id=user_id) is None:
+            raise NotFoundError(f"Configuration id={id} not found")
+        renamed = await self.conf_repo.update(id=id, name=name)
+        if renamed is None:
+            raise NotFoundError(f"Configuration id={id} not found")
+        return renamed.name
+
     async def delete(self, id: int, user_id: int) -> int:
         deleted = await self.conf_repo.delete_owned(id=id, user_id=user_id)
         if not deleted:

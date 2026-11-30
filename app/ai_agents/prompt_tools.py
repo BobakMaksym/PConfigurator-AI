@@ -10,7 +10,7 @@ async def get_current_configuration(context: AgentContext) -> str:
         user_id=context.user_id,
     )
     return yaml.safe_dump(
-        configuration.model_dump(mode="json", exclude={"id"}),
+        configuration.model_dump(mode="json", exclude={"id", "name"}),
         sort_keys=False,
         allow_unicode=True,
     )

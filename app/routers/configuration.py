@@ -7,8 +7,14 @@ from app.database import get_session
 from app.exception import NotFoundError
 from app.pagination import LimitOffsetPaginator
 from app.repos.configuration import ConfigurationRepo
+from app.routers.dependencies.auth_dependencies import check_origin
 from app.routers.dependencies.auth_dependencies import get_current_user_id as get_user
-from app.schemas.build import BuildRead, ConfigurationUpdate
+from app.schemas.build import (
+    BuildRead,
+    ConfigurationNameRead,
+    ConfigurationRename,
+    ConfigurationUpdate,
+)
 from app.services.configuration import ConfigurationService
 from app.usecases.configuration import create_configuration_with_chat
 
@@ -72,6 +78,26 @@ async def update_configuration(
         )
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.msg)
+
+
+@router.patch(
+    "/{config_id}/name",
+    response_model=ConfigurationNameRead,
+    dependencies=[Depends(check_origin)],
+    summary="Rename a configuration",
+)
+async def rename_configuration(
+    config_id: int,
+    rename: ConfigurationRename,
+    user_id: Annotated[int, Depends(get_user)],
+    session: Annotated[AsyncSession, Depends(get_session(), scope="function")],
+) -> ConfigurationNameRead:
+    service = ConfigurationService(ConfigurationRepo(session))
+    try:
+        name = await service.rename(id=config_id, user_id=user_id, name=rename.name)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.msg) from exc
+    return ConfigurationNameRead(name=name)
 
 
 @router.post("/", response_model=int)

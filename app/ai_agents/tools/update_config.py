@@ -21,7 +21,7 @@ async def _update_configuration(
         conf_upd_dict=components,
     )
 
-    return result.model_dump_json(exclude={"id"})
+    return result.model_dump_json(exclude={"id", "name"})
 
 
 update_configuration = function_tool(
