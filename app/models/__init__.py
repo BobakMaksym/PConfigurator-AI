@@ -1,6 +1,9 @@
 from .base import BaseModel
 from .chat import AgentMessageModel, AgentSessionModel, ChatMessageModel
 from .components import (
+    CaseFanModel,
+    CaseModel,
+    CpuCoolerModel,
     CpuModel,
     GpuModel,
     RamModel,
@@ -17,6 +20,9 @@ __all__ = [
     "AgentMessageModel",
     "AgentSessionModel",
     "ChatMessageModel",
+    "CaseFanModel",
+    "CaseModel",
+    "CpuCoolerModel",
     "CpuModel",
     "GpuModel",
     "RamModel",

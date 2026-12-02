@@ -19,6 +19,9 @@ class ConfigurationRepo(BaseRepo):
             selectinload(BuildModel.motherboard),
             selectinload(BuildModel.psu),
             selectinload(BuildModel.ssd),
+            selectinload(BuildModel.case),
+            selectinload(BuildModel.cpu_cooler),
+            selectinload(BuildModel.case_fan),
         )
 
     async def get_by_id(self, id: int, **specs: Any) -> BuildModel | None:

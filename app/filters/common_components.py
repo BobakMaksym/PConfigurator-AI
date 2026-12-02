@@ -126,3 +126,38 @@ class SsdCommonFilters(CommonComponentFilters):
     memory_type: str | None = None
     nvme: bool | None = None
     radiator: bool | None = None
+
+
+class CaseCommonFilters(CommonComponentFilters):
+    case_type: str | None = None
+    motherboard_form_factor: str | None = None
+    psu_form_factor: str | None = None
+    reverse_layout_motherboard_support: bool | None = None
+    gpu_max_length_mm__gte: float | None = None
+    gpu_max_height_mm__gte: float | None = None
+    cpu_cooler_max_height_mm__gte: float | None = None
+    psu_max_length_mm__gte: float | None = None
+    fans_total_count__gte: int | None = None
+
+
+class CpuCoolerCommonFilters(CommonComponentFilters):
+    cooler_type: str | None = None
+    max_tdp_w__gte: float | None = None
+    height_mm__lte: float | None = None
+    ram_clearance_mm__gte: float | None = None
+    radiator_size_mm: int | None = None
+    fan_connector: str | None = None
+    pump_connector: str | None = None
+    noise_level_db__lte: float | None = None
+    lighting: bool | None = None
+
+
+class CaseFanCommonFilters(CommonComponentFilters):
+    fan_size_mm: float | None = None
+    fan_thickness_mm__lte: float | None = None
+    fan_connector: str | None = None
+    max_air_flow_cfm__gte: float | None = None
+    static_pressure_mm_h2o__gte: float | None = None
+    noise_level_db__lte: float | None = None
+    reversible: bool | None = None
+    lighting: bool | None = None

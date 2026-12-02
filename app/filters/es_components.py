@@ -6,6 +6,9 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, ConfigDict
 
 from app.filters.common_components import (
+    CaseCommonFilters,
+    CpuCoolerCommonFilters,
+    CaseFanCommonFilters,
     CommonComponentFilters,
     CpuCommonFilters,
     GpuCommonFilters,
@@ -15,7 +18,7 @@ from app.filters.common_components import (
     SsdCommonFilters,
 )
 
-ComponentType = Literal["cpu", "gpu", "ram", "motherboard", "psu", "ssd"]
+ComponentType = Literal["cpu", "gpu", "ram", "motherboard", "psu", "ssd", "case", "cpu_cooler", "case_fan"]
 
 
 def _iso_date(value: str) -> str:
@@ -59,6 +62,18 @@ class PsuSearchFilters(PsuCommonFilters, BaseSearchFilters):
 
 
 class SsdSearchFilters(SsdCommonFilters, BaseSearchFilters):
+    pass
+
+
+class CaseSearchFilters(CaseCommonFilters, BaseSearchFilters):
+    pass
+
+
+class CpuCoolerSearchFilters(CpuCoolerCommonFilters, BaseSearchFilters):
+    supported_sockets__in: list[str] | None = None
+
+
+class CaseFanSearchFilters(CaseFanCommonFilters, BaseSearchFilters):
     pass
 
 

@@ -12,6 +12,9 @@ from app.exception import NotFoundError
 from app.filters.es_components import ComponentType
 from app.pagination import LimitOffsetPaginator
 from app.filters.components import (
+    CaseFilter,
+    CpuCoolerFilter,
+    CaseFanFilter,
     BaseComponentFilter,
     CpuFilter,
     GpuFilter,
@@ -20,18 +23,13 @@ from app.filters.components import (
     PsuFilter,
     SsdFilter,
 )
-# from app.repos.components import (
-#     BaseComponentRepo,
-#     CpuRepo,
-#     GpuRepo,
-#     RamRepo,
-#     MbRepo,
-#     PsuRepo,
-#     SsdRepo,
-# )
+from app.repos.components import BaseComponentRepo, CaseFanRepo, CaseRepo, CpuCoolerRepo
 from app.repos.configuration import ConfigurationRepo
 from app.repos.es_components import ElasticsearchComponentRepo
 from app.schemas.build import (
+    CaseFanRead,
+    CaseRead,
+    CpuCoolerRead,
     CpuRead,
     GpuRead,
     RamRead,
@@ -41,6 +39,12 @@ from app.schemas.build import (
 )
 from app.services.configuration import ConfigurationService
 from app.services.search_indexes.elasticsearch.es_components import (
+    CaseFacetsRequest,
+    CpuCoolerFacetsRequest,
+    CaseFanFacetsRequest,
+    CaseSearchRequest,
+    CpuCoolerSearchRequest,
+    CaseFanSearchRequest,
     ComponentSearchCriteria,
     ComponentSearchRequest,
     CpuFacetsRequest,
@@ -88,12 +92,9 @@ def make_find_endpoint(
     )(endpoint)
 
 
-# make_find_endpoint("cpu", CpuFilter, CpuRepo, CpuRead)
-# make_find_endpoint("gpu", GpuFilter, GpuRepo, GpuRead)
-# make_find_endpoint("ram", RamFilter, RamRepo, RamRead)
-# make_find_endpoint("mb", MotherboardFilter, MbRepo, MotherboardRead)
-# make_find_endpoint("psu", PsuFilter, PsuRepo, PsuRead)
-# make_find_endpoint("ssd", SsdFilter, SsdRepo, SsdRead)
+# make_find_endpoint("case", CaseFilter, CaseRepo, CaseRead)
+# make_find_endpoint("cpu_cooler", CpuCoolerFilter, CpuCoolerRepo, CpuCoolerRead)
+# make_find_endpoint("case_fan", CaseFanFilter, CaseFanRepo, CaseFanRead)
 
 
 def make_find_compatible_endpoint(
@@ -173,6 +174,9 @@ make_es_search_endpoint("ram", RamSearchRequest)
 make_es_search_endpoint("motherboard", MotherboardSearchRequest)
 make_es_search_endpoint("psu", PsuSearchRequest)
 make_es_search_endpoint("ssd", SsdSearchRequest)
+make_es_search_endpoint("case", CaseSearchRequest)
+make_es_search_endpoint("cpu_cooler", CpuCoolerSearchRequest)
+make_es_search_endpoint("case_fan", CaseFanSearchRequest)
 
 
 def make_es_facets_endpoint(
@@ -194,9 +198,13 @@ def make_es_facets_endpoint(
         except NotFoundError as error:
             raise HTTPException(status_code=404, detail=error.msg) from error
         except httpx.TimeoutException as error:
-            raise HTTPException(status_code=504, detail="Elasticsearch timed out") from error
+            raise HTTPException(
+                status_code=504, detail="Elasticsearch timed out"
+            ) from error
         except httpx.RequestError as error:
-            raise HTTPException(status_code=503, detail="Elasticsearch is unavailable") from error
+            raise HTTPException(
+                status_code=503, detail="Elasticsearch is unavailable"
+            ) from error
         except httpx.HTTPStatusError as error:
             raise HTTPException(
                 status_code=502,
@@ -218,3 +226,6 @@ make_es_facets_endpoint("ram", RamFacetsRequest)
 make_es_facets_endpoint("motherboard", MotherboardFacetsRequest)
 make_es_facets_endpoint("psu", PsuFacetsRequest)
 make_es_facets_endpoint("ssd", SsdFacetsRequest)
+make_es_facets_endpoint("case", CaseFacetsRequest)
+make_es_facets_endpoint("cpu_cooler", CpuCoolerFacetsRequest)
+make_es_facets_endpoint("case_fan", CaseFanFacetsRequest)

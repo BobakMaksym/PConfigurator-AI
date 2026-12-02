@@ -3,6 +3,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models import BaseModel
 from app.models.components import (
+    CaseFanModel,
+    CaseModel,
+    CpuCoolerModel,
     CpuModel,
     GpuModel,
     MotherboardModel,
@@ -54,9 +57,28 @@ class BuildModel(BaseModel):
         index=True,
     )
 
+    case_id: Mapped[int | None] = mapped_column(
+        "case",
+        ForeignKey("Cases.id", ondelete=SET_NULL),
+        index=True,
+    )
+    cpu_cooler_id: Mapped[int | None] = mapped_column(
+        "cpu_cooler",
+        ForeignKey("CpuCoolers.id", ondelete=SET_NULL),
+        index=True,
+    )
+    case_fan_id: Mapped[int | None] = mapped_column(
+        "case_fan",
+        ForeignKey("CaseFans.id", ondelete=SET_NULL),
+        index=True,
+    )
+
     cpu: Mapped[CpuModel | None] = relationship()
     gpu: Mapped[GpuModel | None] = relationship()
     ram: Mapped[RamModel | None] = relationship()
     motherboard: Mapped[MotherboardModel | None] = relationship()
     psu: Mapped[PsuModel | None] = relationship()
     ssd: Mapped[SsdModel | None] = relationship()
+    case: Mapped[CaseModel | None] = relationship()
+    cpu_cooler: Mapped[CpuCoolerModel | None] = relationship()
+    case_fan: Mapped[CaseFanModel | None] = relationship()

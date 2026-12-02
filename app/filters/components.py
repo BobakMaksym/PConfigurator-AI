@@ -4,6 +4,9 @@ from fastapi_filter.contrib.sqlalchemy import Filter
 from pydantic import Field
 
 from app.filters.common_components import (
+    CaseCommonFilters,
+    CpuCoolerCommonFilters,
+    CaseFanCommonFilters,
     CommonComponentFilters,
     CpuCommonFilters,
     GpuCommonFilters,
@@ -14,6 +17,9 @@ from app.filters.common_components import (
 )
 
 from app.models.components import (
+    CaseModel,
+    CpuCoolerModel,
+    CaseFanModel,
     CpuModel,
     GpuModel,
     MotherboardModel,
@@ -74,3 +80,18 @@ class PsuFilter(PsuCommonFilters, BaseComponentFilter):
 class SsdFilter(SsdCommonFilters, BaseComponentFilter):
     class Constants(Filter.Constants):
         model = SsdModel
+
+
+class CaseFilter(CaseCommonFilters, BaseComponentFilter):
+    class Constants(Filter.Constants):
+        model = CaseModel
+
+
+class CpuCoolerFilter(CpuCoolerCommonFilters, BaseComponentFilter):
+    class Constants(Filter.Constants):
+        model = CpuCoolerModel
+
+
+class CaseFanFilter(CaseFanCommonFilters, BaseComponentFilter):
+    class Constants(Filter.Constants):
+        model = CaseFanModel

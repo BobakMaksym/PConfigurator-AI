@@ -31,6 +31,9 @@ class ConfigUpdDict(TypedDict, total=False):
     motherboard_id: int | None
     psu_id: int | None
     ssd_id: int | None
+    case_id: int | None
+    cpu_cooler_id: int | None
+    case_fan_id: int | None
 
 
 def set_none_if_minus_one_helper(conf_upd_dict: ConfigUpdDict):
@@ -80,6 +83,8 @@ class ConfigurationService:
         if conf_upd_dict:
             conf_upd_dict = set_none_if_minus_one_helper(conf_upd_dict)
             conf = await self.conf_repo.update(id=id, **conf_upd_dict)
+            if conf is None:
+                raise NotFoundError(f"Configuration id={id} not found")
 
         return self._to_read(conf)
 

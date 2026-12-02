@@ -11,6 +11,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.models.components import FanMount
+
 
 class ComponentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -93,6 +95,67 @@ class SsdRead(ComponentRead):
     radiator: bool | None
 
 
+class CaseRead(ComponentRead):
+    case_type: str | None
+    motherboard_form_factor: str | None
+    reverse_layout_motherboard_support: bool | None
+    psu_form_factor: str | None
+    psu_max_length_mm: float | None
+    gpu_max_length_mm: float | None
+    gpu_max_height_mm: float | None
+    cpu_cooler_max_height_mm: float | None
+    expansion_slots_count: int | None
+    bays_3_5_inch: int | None
+    internal_bays_2_5_inch: int | None
+    fan_mounts: dict[str, FanMount] | None
+    radiator_mounts_mm: dict[str, int] | None
+    fans_total_count: int | None
+    usb_a_2_0_port_count: int | None
+    usb_a_5gbps_port_count: int | None
+    usb_c_5gbps_port_count: int | None
+    usb_c_10gbps_port_count: int | None
+    usb_c_20gbps_port_count: int | None
+    dimensions_mm: list[float] | None
+    front_panel_material: str | None
+    side_panel_window: str | None
+    dust_filter: str | None
+
+
+class CpuCoolerRead(ComponentRead):
+    cooler_type: str | None
+    supported_sockets: list[str] | None
+    max_tdp_w: float | None
+    height_mm: float | None
+    ram_clearance_mm: float | None
+    radiator_size_mm: int | None
+    dimensions_mm: list[float] | None
+    fan_size_mm: float | None
+    fan_thickness_mm: float | None
+    fan_count: int | None
+    fan_connector: str | None
+    pump_connector: str | None
+    lighting_connector: str | None
+    max_rpm: int | None
+    noise_level_db: float | None
+    lighting: bool | None
+
+
+class CaseFanRead(ComponentRead):
+    fan_size_mm: float | None
+    fan_thickness_mm: float | None
+    fan_count: int | None
+    fan_connector: str | None
+    lighting_connector: str | None
+    speed_controller: str | None
+    min_rpm: int | None
+    max_rpm: int | None
+    max_air_flow_cfm: float | None
+    static_pressure_mm_h2o: float | None
+    noise_level_db: float | None
+    reversible: bool | None
+    lighting: bool | None
+
+
 class BuildCreate(BaseModel):
     user_id: int = Field(gt=0)
 
@@ -109,7 +172,9 @@ class BuildUpdate(BaseModel):
 class ConfigurationRename(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+    ]
 
 
 class ConfigurationNameRead(BaseModel):
@@ -130,6 +195,9 @@ class ConfigurationUpdate(BaseModel):
                     "motherboard_id": -1,
                     "psu_id": -1,
                     "ssd_id": 7,
+                    "case_id": 9,
+                    "cpu_cooler_id": 2,
+                    "case_fan_id": -1,
                 }
             ]
         },
@@ -144,6 +212,13 @@ class ConfigurationUpdate(BaseModel):
     )
     psu_id: StrictInt = Field(None, description="ID >= 1; -1 removes PSU.")
     ssd_id: StrictInt = Field(None, description="ID >= 1; -1 removes SSD.")
+    case_id: StrictInt = Field(None, description="ID >= 1; -1 removes the case.")
+    cpu_cooler_id: StrictInt = Field(
+        None, description="ID >= 1; -1 removes the CPU cooler."
+    )
+    case_fan_id: StrictInt = Field(
+        None, description="ID >= 1; -1 removes the case fan."
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -153,7 +228,17 @@ class ConfigurationUpdate(BaseModel):
             raise ValueError("Use -1 to remove a component; null is not allowed")
         return data
 
-    @field_validator("cpu_id", "gpu_id", "ram_id", "motherboard_id", "psu_id", "ssd_id")
+    @field_validator(
+        "cpu_id",
+        "gpu_id",
+        "ram_id",
+        "motherboard_id",
+        "psu_id",
+        "ssd_id",
+        "case_id",
+        "cpu_cooler_id",
+        "case_fan_id",
+    )
     @classmethod
     def validate_component_id(cls, value: int | None) -> int | None:
         # None is only the internal default for omitted PATCH fields.
@@ -189,6 +274,9 @@ class BuildRead(BaseModel):
     motherboard: MotherboardRead | None
     psu: PsuRead | None
     ssd: SsdRead | None
+    case: CaseRead | None
+    cpu_cooler: CpuCoolerRead | None
+    case_fan: CaseFanRead | None
     errors: list[BuildError] = Field(default_factory=list)
 
 

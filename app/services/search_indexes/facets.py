@@ -7,7 +7,7 @@ from app.filters.es_components import ComponentType
 
 @dataclass(frozen=True, slots=True)
 class FacetField:
-    value_type: type[str] | type[int] | type[bool]
+    value_type: type[str] | type[int] | type[float] | type[bool]
     index_field: str | None = None
 
 
@@ -81,5 +81,29 @@ FACET_FIELDS: dict[ComponentType, dict[str, FacetField]] = {
         "memory_type": FacetField(str),
         "nvme": FacetField(bool),
         "radiator": FacetField(bool),
+    },
+    "case": {
+        "manufacturer": FacetField(str, "manufacturer.keyword"),
+        "case_type": FacetField(str),
+        "motherboard_form_factor": FacetField(str),
+        "psu_form_factor": FacetField(str),
+        "reverse_layout_motherboard_support": FacetField(bool),
+        "fans_total_count": FacetField(int),
+    },
+    "cpu_cooler": {
+        "manufacturer": FacetField(str, "manufacturer.keyword"),
+        "cooler_type": FacetField(str),
+        "supported_sockets": FacetField(str),
+        "radiator_size_mm": FacetField(int),
+        "fan_connector": FacetField(str),
+        "pump_connector": FacetField(str),
+        "lighting": FacetField(bool),
+    },
+    "case_fan": {
+        "manufacturer": FacetField(str, "manufacturer.keyword"),
+        "fan_size_mm": FacetField(float),
+        "fan_connector": FacetField(str),
+        "reversible": FacetField(bool),
+        "lighting": FacetField(bool),
     },
 }

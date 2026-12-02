@@ -3,6 +3,9 @@ from typing import Any, Type
 from sqlalchemy import delete, insert, select, update
 
 from app.filters.components import (
+    CaseFilter,
+    CpuCoolerFilter,
+    CaseFanFilter,
     CpuFilter,
     GpuFilter,
     RamFilter,
@@ -11,6 +14,9 @@ from app.filters.components import (
     SsdFilter,
 )
 from app.models import (
+    CaseModel,
+    CpuCoolerModel,
+    CaseFanModel,
     CpuModel,
     GpuModel,
     RamModel,
@@ -69,3 +75,18 @@ class PsuRepo(BaseComponentRepo):
 class SsdRepo(BaseComponentRepo):
     model = SsdModel
     filter_class = SsdFilter
+
+
+class CaseRepo(BaseComponentRepo):
+    model = CaseModel
+    filter_class = CaseFilter
+
+
+class CpuCoolerRepo(BaseComponentRepo):
+    model = CpuCoolerModel
+    filter_class = CpuCoolerFilter
+
+
+class CaseFanRepo(BaseComponentRepo):
+    model = CaseFanModel
+    filter_class = CaseFanFilter

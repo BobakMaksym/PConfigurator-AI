@@ -7,6 +7,9 @@ from rich import print
 
 from app.exception import NotFoundError
 from app.filters.es_components import (
+    CaseSearchFilters,
+    CpuCoolerSearchFilters,
+    CaseFanSearchFilters,
     BaseSearchFilters,
     ComponentType,
     CpuSearchFilters,
@@ -19,6 +22,7 @@ from app.filters.es_components import (
 )
 from app.repos.configuration import ConfigurationRepo
 from app.repos.es_components import ElasticsearchComponentRepo
+from app.rules_engine.rule import TARGETS
 from app.rules_engine.rule_set import RULES
 from app.rules_engine.compilers.elasticsearch import compile_es_conditions
 from app.services.search_indexes.facets import FACET_FIELDS
@@ -69,7 +73,7 @@ class SsdFacetsRequest(ComponentSearchCriteria[SsdSearchFilters]):
 
 
 class FacetBucket(BaseModel):
-    value: str | int | bool
+    value: str | int | float | bool
     count: int
 
 
@@ -91,6 +95,30 @@ class PsuSearchRequest(ComponentSearchRequest[PsuSearchFilters]):
 
 class SsdSearchRequest(ComponentSearchRequest[SsdSearchFilters]):
     filters: SsdSearchFilters = Field(default_factory=SsdSearchFilters)
+
+
+class CaseSearchRequest(ComponentSearchRequest[CaseSearchFilters]):
+    filters: CaseSearchFilters = Field(default_factory=CaseSearchFilters)
+
+
+class CaseFacetsRequest(ComponentSearchCriteria[CaseSearchFilters]):
+    filters: CaseSearchFilters = Field(default_factory=CaseSearchFilters)
+
+
+class CpuCoolerSearchRequest(ComponentSearchRequest[CpuCoolerSearchFilters]):
+    filters: CpuCoolerSearchFilters = Field(default_factory=CpuCoolerSearchFilters)
+
+
+class CpuCoolerFacetsRequest(ComponentSearchCriteria[CpuCoolerSearchFilters]):
+    filters: CpuCoolerSearchFilters = Field(default_factory=CpuCoolerSearchFilters)
+
+
+class CaseFanSearchRequest(ComponentSearchRequest[CaseFanSearchFilters]):
+    filters: CaseFanSearchFilters = Field(default_factory=CaseFanSearchFilters)
+
+
+class CaseFanFacetsRequest(ComponentSearchCriteria[CaseFanSearchFilters]):
+    filters: CaseFanSearchFilters = Field(default_factory=CaseFanSearchFilters)
 
 
 class ElasticsearchComponentService:
@@ -159,9 +187,10 @@ class ElasticsearchComponentService:
                 raise NotFoundError(
                     f"Configuration id={request.configuration_id} not found"
                 )
-            conditions.extend(
-                compile_es_conditions(RULES, target=component_type, configuration=build)
-            )
+            if component_type in TARGETS:
+                conditions.extend(
+                    compile_es_conditions(RULES, target=component_type, configuration=build)
+                )
 
         bool_query: dict[str, Any] = {"filter": conditions or [{"match_all": {}}]}
         if request.query and request.query.strip():
@@ -187,6 +216,12 @@ __all__ = [
     "MotherboardFacetsRequest",
     "PsuFacetsRequest",
     "SsdFacetsRequest",
+    "CaseSearchRequest",
+    "CaseFacetsRequest",
+    "CpuCoolerSearchRequest",
+    "CpuCoolerFacetsRequest",
+    "CaseFanSearchRequest",
+    "CaseFanFacetsRequest",
     "FacetBucket",
     "GpuSearchRequest",
     "RamSearchRequest",

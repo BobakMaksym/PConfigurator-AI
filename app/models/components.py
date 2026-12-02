@@ -1,3 +1,5 @@
+from typing import TypedDict
+
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -91,3 +93,77 @@ class SsdModel(BaseComponentModel):
     memory_type: Mapped[str | None]
     nvme: Mapped[bool | None]
     radiator: Mapped[bool | None]
+
+
+class CpuCoolerModel(BaseComponentModel):
+    __tablename__ = "CpuCoolers"
+
+    cooler_type: Mapped[str | None]
+    supported_sockets: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    max_tdp_w: Mapped[float | None]
+    height_mm: Mapped[float | None]
+    ram_clearance_mm: Mapped[float | None]
+    radiator_size_mm: Mapped[int | None]
+    dimensions_mm: Mapped[list[float] | None] = mapped_column(JSONB(none_as_null=True))
+    fan_size_mm: Mapped[float | None]
+    fan_thickness_mm: Mapped[float | None]
+    fan_count: Mapped[int | None]
+    fan_connector: Mapped[str | None]
+    pump_connector: Mapped[str | None]
+    lighting_connector: Mapped[str | None]
+    max_rpm: Mapped[int | None]
+    noise_level_db: Mapped[float | None]
+    lighting: Mapped[bool | None]
+
+
+class CaseFanModel(BaseComponentModel):
+    __tablename__ = "CaseFans"
+
+    fan_size_mm: Mapped[float | None]
+    fan_thickness_mm: Mapped[float | None]
+    fan_count: Mapped[int | None]
+    fan_connector: Mapped[str | None]
+    lighting_connector: Mapped[str | None]
+    speed_controller: Mapped[str | None]
+    min_rpm: Mapped[int | None]
+    max_rpm: Mapped[int | None]
+    max_air_flow_cfm: Mapped[float | None]
+    static_pressure_mm_h2o: Mapped[float | None]
+    noise_level_db: Mapped[float | None]
+    reversible: Mapped[bool | None]
+    lighting: Mapped[bool | None]
+
+
+class FanMount(TypedDict):
+    count: int
+    diameter_mm: float
+
+
+class CaseModel(BaseComponentModel):
+    __tablename__ = "Cases"
+
+    case_type: Mapped[str | None]
+    # The catalogue reports one board form factor per case.
+    motherboard_form_factor: Mapped[str | None]
+    reverse_layout_motherboard_support: Mapped[bool | None]
+    psu_form_factor: Mapped[str | None]
+    psu_max_length_mm: Mapped[float | None]
+    gpu_max_length_mm: Mapped[float | None]
+    gpu_max_height_mm: Mapped[float | None]
+    cpu_cooler_max_height_mm: Mapped[float | None]
+    expansion_slots_count: Mapped[int | None]
+    bays_3_5_inch: Mapped[int | None]
+    internal_bays_2_5_inch: Mapped[int | None]
+    # Position keys are rear, front, side, top and bottom when reported.
+    fan_mounts: Mapped[dict[str, FanMount] | None] = mapped_column(JSONB(none_as_null=True))
+    radiator_mounts_mm: Mapped[dict[str, int] | None] = mapped_column(JSONB(none_as_null=True))
+    fans_total_count: Mapped[int | None]
+    usb_a_2_0_port_count: Mapped[int | None]
+    usb_a_5gbps_port_count: Mapped[int | None]
+    usb_c_5gbps_port_count: Mapped[int | None]
+    usb_c_10gbps_port_count: Mapped[int | None]
+    usb_c_20gbps_port_count: Mapped[int | None]
+    dimensions_mm: Mapped[list[float] | None] = mapped_column(JSONB(none_as_null=True))
+    front_panel_material: Mapped[str | None]
+    side_panel_window: Mapped[str | None]
+    dust_filter: Mapped[str | None]
