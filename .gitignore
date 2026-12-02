@@ -23,3 +23,6 @@ memory-bank
 scrapers-and-converters
 
 .env
+
+# Frontend dependencies
+node_modules/
