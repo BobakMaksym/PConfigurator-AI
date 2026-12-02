@@ -14,7 +14,7 @@ from app.ai_agents.tools import (
 
 pc_builder_agent = Agent[AgentContext](
     name="PC builder",
-    model="gpt-4.1-mini",
+    model="gpt-6-luna",
     model_settings=ModelSettings(parallel_tool_calls=False),
     instructions="""Ти допомагаєш користувачу зібрати ПК.
 
