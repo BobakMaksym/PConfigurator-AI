@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { accountApi, isSessionEnded, type Profile } from './account-api'
 import { AccountForm, Field } from './AccountForm'
 
@@ -13,36 +13,11 @@ function nameFields(data: FormData) {
   }
 }
 
-export function AccountPage({ onSessionChange }: { onSessionChange: (id: number | null) => void }) {
-  const [profile, setProfile] = useState<Profile | null>(null)
+export function AccountPage({ profile, setProfile }: { profile: Profile | null; setProfile: (profile: Profile | null) => void }) {
   const [email, setEmail] = useState('')
-  const [busy, setBusy] = useState(true)
+  const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>()
   const submitting = useRef(false)
-  const initialProfile = useRef<Promise<Profile> | null>(null)
-
-  useEffect(() => {
-    let active = true
-
-    async function restoreSession() {
-      try {
-        initialProfile.current ??= accountApi.getProfile()
-        const user = await initialProfile.current
-        if (active) setProfile(user)
-      } catch (error) {
-        if (active && !isSessionEnded(error)) showError(error)
-      } finally {
-        if (active) setBusy(false)
-      }
-    }
-
-    void restoreSession()
-    return () => { active = false }
-  }, [])
-
-  const userId = profile?.id ?? null
-  useEffect(() => { onSessionChange(userId) }, [userId, onSessionChange])
-
   function showError(error: unknown) {
     setNotice({
       text: error instanceof Error ? error.message : 'Не вдалося виконати запит.',
@@ -82,7 +57,7 @@ export function AccountPage({ onSessionChange }: { onSessionChange: (id: number 
       <h1 className="text-xl font-semibold">Обліковий запис</h1>
       <p>{busy ? 'Виконується запит…' : profile ? 'Ви увійшли в акаунт.' : 'Ви не увійшли в акаунт.'}</p>
       {notice && (
-        <p role={notice.error ? 'alert' : 'status'} className={notice.error ? 'whitespace-pre-line text-red-800' : ''}>
+        <p role={notice.error ? 'alert' : 'status'} className={notice.error ? 'whitespace-pre-line text-error' : ''}>
           {notice.text}
         </p>
       )}
@@ -97,18 +72,11 @@ export function AccountPage({ onSessionChange }: { onSessionChange: (id: number 
           </dl>
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} className="rounded border border-line px-3 py-1"
+            <button type="button" disabled={busy} className="secondary-button"
               onClick={action('Профіль завантажено.', async () => setProfile(await accountApi.getProfile()))}>
               Завантажити профіль
             </button>
-            <button type="button" disabled={busy} className="rounded border border-line px-3 py-1"
-              onClick={action('Сесію оновлено.', async () => {
-                await accountApi.refresh()
-                setProfile(await accountApi.getProfile())
-              })}>
-              Оновити сесію
-            </button>
-            <button type="button" disabled={busy} className="rounded border border-line px-3 py-1"
+            <button type="button" disabled={busy} className="secondary-button"
               onClick={action('Ви вийшли з акаунта.', async () => {
                 await accountApi.logout()
                 setProfile(null)

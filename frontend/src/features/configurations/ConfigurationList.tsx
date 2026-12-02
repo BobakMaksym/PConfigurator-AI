@@ -68,6 +68,8 @@ export function ConfigurationList({ list, selectedId, disabled, onSelect, query,
   )
 }
 
-export function useSavedConfigurations() {
-  return usePagedList(configurationApi.list)
+const guestPage = async () => ({ items: [], nextOffset: null })
+
+export function useSavedConfigurations(authenticated: boolean) {
+  return usePagedList(authenticated ? configurationApi.list : guestPage)
 }

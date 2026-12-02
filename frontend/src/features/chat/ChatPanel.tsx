@@ -1,58 +1,24 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef } from 'react'
+import { useChatTurn } from './useChatTurn'
 import { AutoGrowingTextarea } from '../../shared/AutoGrowingTextarea'
 import { PencilIcon } from '../../shared/PencilIcon'
 import { ApiError } from '../../shared/api'
-import { usePagedList } from '../../shared/usePagedList'
-import { getChatHistory, sendChatMessage, type ChatInput } from './chat-api'
-
-type Turn = {
-  position?: number
-  question: string
-  answer: string
-  status: 'sending' | 'saved' | 'done' | 'failed'
-  tools: { id: string; name: string; finished: boolean }[]
-}
-
-export function ChatPanel({
-  configId,
-  onTurnDone,
-  configurationBusy,
-  onBusyChange,
-}: {
-  configurationBusy: boolean
-  onBusyChange: (busy: boolean) => void
-  configId: number
-  onTurnDone: (id: number) => Promise<void>
-}) {
-  const readHistory = useCallback((offset: number) => getChatHistory(configId, offset), [configId])
-  const history = usePagedList(readHistory)
-  const visibleHistory = [...new Map(history.items
-    .filter((message) => message.position <= (history.items[0]?.position ?? 0))
-    .map((message) => [message.position, message])).values()].reverse()
-  const initialHistoryPending = history.items.length === 0 && (history.loading || history.error != null)
-  const [turns, setTurns] = useState<Turn[]>([])
-  const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [editing, setEditing] = useState<{ position: number; text: string } | null>(null)
-  const savingEdit = busy && editing !== null
-  const [resyncing, setResyncing] = useState(false)
-  const active = useRef<AbortController | null>(null)
+export function ChatPanel(props: Parameters<typeof useChatTurn>[0]) {
+  const { configurationBusy } = props
+  const { history, visibleHistory, initialHistoryPending, turns, draft, setDraft, busy, error, setError, editing, setEditing, savingEdit, resyncing, saveEdit, submit } = useChatTurn(props)
   const chatScroll = useRef<HTMLDivElement>(null)
-
-  useEffect(() => () => active.current?.abort(), [])
-  useEffect(() => {
-    const thread = chatScroll.current
-    if (thread?.getClientRects().length) thread.scrollTop = thread.scrollHeight
-  }, [turns])
-
-  function saveEdit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const text = editing?.text.trim()
-    if (configurationBusy || !editing || !text || active.current || history.loading || resyncing) return
-    void runTurn({ type: 'edit_message', position: editing.position, text })
-  }
-
+  const follow = useRef(true)
+  const anchor = useRef<{ position: string; top: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = chatScroll.current
+    if (!el || history.loading) return
+    const saved = anchor.current
+    if (saved) {
+      const row = el.querySelector('[data-position="' + saved.position + '"]')
+      if (row) el.scrollTop += row.getBoundingClientRect().top - saved.top
+      anchor.current = null
+    } else if (follow.current && el.getClientRects().length) el.scrollTop = el.scrollHeight
+  }, [turns, history.items, history.loading])
   function userMessage(text: string, position?: number) {
     if (position !== undefined && editing?.position === position) {
       return (
@@ -90,104 +56,10 @@ export function ChatPanel({
     )
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const question = draft.trim()
-    if (configurationBusy || !question || active.current || editing || resyncing || initialHistoryPending) return
-
-    setDraft('')
-    await runTurn(question)
-  }
-
-  async function runTurn(input: ChatInput) {
-    const edit = typeof input === 'string' ? null : input
-    const question = typeof input === 'string' ? input : input.text
-    const controller = new AbortController()
-    active.current = controller
-    setError('')
-    setBusy(true)
-    onBusyChange(true)
-    let editSaved = false
-    if (!edit) {
-      setTurns((current) => [...current, { question, answer: '', status: 'sending', tools: [] }])
-    }
-
-    function updateTurn(update: (turn: Turn) => Turn) {
-      setTurns((current) => [...current.slice(0, -1), update(current[current.length - 1])])
-    }
-
-    try {
-      await sendChatMessage(configId, input, (progress) => {
-        switch (progress.type) {
-          case 'message_saved':
-            if (edit && !editSaved) {
-              editSaved = true
-              setEditing(null)
-              history.setItems((items) => items.filter((item) => item.position < edit.position))
-              setTurns((turns) => [
-                ...turns.filter((turn) => turn.position !== undefined && turn.position < edit.position),
-                { question, position: progress.position, answer: '', status: 'saved', tools: [] },
-              ])
-            } else {
-              updateTurn((turn) => ({ ...turn, status: 'saved', position: progress.position }))
-            }
-            break
-          case 'text_delta':
-            if (edit && !editSaved) break
-            updateTurn((turn) => ({ ...turn, answer: turn.answer + progress.delta }))
-            break
-          case 'tool_call':
-            if (edit && !editSaved) break
-            updateTurn((turn) => ({
-              ...turn,
-              tools: [...turn.tools, { id: progress.id, name: progress.name, finished: false }],
-            }))
-            break
-          case 'tool_result':
-            if (edit && !editSaved) break
-            updateTurn((turn) => ({
-              ...turn,
-              tools: turn.tools.map((tool) => tool.id === progress.id ? { ...tool, finished: true } : tool),
-            }))
-            break
-        }
-      }, controller.signal)
-      if (controller.signal.aborted) return
-      if (edit && !editSaved) throw new Error('Сервер не підтвердив збереження змін.')
-      updateTurn((turn) => ({ ...turn, status: 'done' }))
-      try {
-        await onTurnDone(configId)
-      } catch {
-        if (!controller.signal.aborted) {
-          setError('Відповідь отримано. Щоб побачити актуальні комплектуючі, завантажте конфігурацію знову.')
-        }
-      }
-    } catch (cause) {
-      if (controller.signal.aborted) return
-      if (!edit || editSaved) updateTurn((turn) => ({ ...turn, status: 'failed' }))
-      setError(cause instanceof ApiError && cause.status === 401
-        ? 'Увійдіть в акаунт, щоб продовжити чат.'
-        : cause instanceof Error ? cause.message : 'Не вдалося отримати відповідь.')
-    } finally {
-      if (!controller.signal.aborted) {
-        if (editSaved) {
-          setResyncing(true)
-          history.reload(() => {
-            setTurns([])
-            setResyncing(false)
-          })
-        }
-        active.current = null
-        setBusy(false)
-        onBusyChange(false)
-      }
-    }
-  }
-
   return (
     <section aria-labelledby="chat-title" className="chat-panel">
       <h2 id="chat-title" className="chat-heading">AI-консультант</h2>
-      <div ref={chatScroll} className="chat-scroll">
+      <div ref={chatScroll} onScroll={({ currentTarget: el }) => { follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32 }} className="chat-scroll">
         {history.loading && <p role="status">Завантаження історії…</p>}
         {history.error != null && (
           <div>
@@ -198,14 +70,18 @@ export function ChatPanel({
           </div>
         )}
         {history.next !== null && history.error == null && (
-          <button type="button" disabled={busy || history.loading || editing !== null} onClick={history.loadMore}>Показати попередні повідомлення</button>
+          <button type="button" disabled={busy || history.loading || editing !== null} onClick={() => {
+            const first = chatScroll.current?.querySelector<HTMLElement>('[data-position]')
+            if (first?.dataset.position) anchor.current = { position: first.dataset.position, top: first.getBoundingClientRect().top }
+            history.loadMore()
+          }}>Показати попередні повідомлення</button>
         )}
         {!initialHistoryPending && history.items.length === 0 && turns.length === 0 && (
           <p>Запитайте про підбір або заміну комплектуючих.</p>
         )}
         <ol aria-label="Повідомлення чату" className="chat-thread">
           {visibleHistory.map(({ position, role, text }) => (
-            <li key={`history-${position}`} className="whitespace-pre-wrap wrap-anywhere">
+            <li data-position={position} key={`history-${position}`} className="whitespace-pre-wrap wrap-anywhere">
               {role === 'user' ? userMessage(text, position) : <p className="chat-answer"><strong>Консультант</strong>{text}</p>}
             </li>
           ))}
@@ -222,16 +98,16 @@ export function ChatPanel({
                   ))}
                 </ul>
               )}
-              {turn.status === 'failed' && <p className="text-sm text-red-800">Відповідь перервано.</p>}
+              {turn.status === 'failed' && <p className="text-sm text-error">Відповідь перервано.</p>}
               {turn.status === 'done' && !turn.answer && <p className="text-sm">Консультант завершив обробку.</p>}
             </li>
           ))}
         </ol>
 
         {busy && <p role="status">Консультант готує відповідь…</p>}
-        {error && <p role="alert" className="text-red-800">{error}</p>}
+        {error && <p role="alert" className="text-error">{error}</p>}
       </div>
-      <form onSubmit={(event) => void submit(event)} className="chat-compose">
+      <form onSubmit={(event) => { follow.current = true; void submit(event) }} className="chat-compose">
         <label className="block">
           <span className="sr-only">Повідомлення</span>
           <AutoGrowingTextarea

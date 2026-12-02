@@ -22,3 +22,6 @@ readme*
 memory-bank
 
 .env
+
+# Frontend dependencies
+node_modules/

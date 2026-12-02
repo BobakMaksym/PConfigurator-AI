@@ -24,7 +24,7 @@ export function AccountForm({
       <fieldset disabled={busy} className="space-y-2 rounded border border-line p-3">
         <legend className="px-1 font-semibold">{title}</legend>
         {children}
-        <button type="submit" className="rounded border border-line bg-panel px-3 py-1">
+        <button type="submit" className="primary-button">
           {submit}
         </button>
       </fieldset>

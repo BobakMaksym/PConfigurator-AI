@@ -1,21 +1,8 @@
 import { request, withSession } from '../../shared/api'
 import { pageSize, toPage } from '../../shared/usePagedList'
 
-export const componentLabels = {
-  cpu: 'Процесор',
-  motherboard: 'Материнська плата',
-  gpu: 'Відеокарта',
-  ram: 'Оперативна пам’ять',
-  ssd: 'Накопичувач',
-  psu: 'Блок живлення',
-  case: 'Корпус',
-  cpu_cooler: 'Кулер процесора',
-  case_fan: 'Корпусний вентилятор',
-} as const
-
-export type ComponentType = keyof typeof componentLabels
-export const typesWithCompatibility: ReadonlySet<ComponentType> = new Set(['cpu', 'motherboard', 'gpu', 'ram', 'ssd', 'psu'])
-export const componentTypes = Object.keys(componentLabels) as ComponentType[]
+import type { ComponentType } from './categories'
+export type { ComponentType } from './categories'
 
 type Component = {
   id: number
@@ -39,24 +26,6 @@ export type Configuration = ConfigurationSummary & {
   errors: { rule_code: string; message: string }[]
 }
 
-
-export function componentSummary(configuration: Configuration, type: ComponentType) {
-  const { cpu, motherboard, gpu, ram, ssd, psu, case: pcCase, cpu_cooler, case_fan } = configuration
-  const values = {
-    cpu: cpu && [cpu.socket, cpu.cores && `${cpu.cores} ядер`, cpu.threads && `${cpu.threads} потоків`],
-    motherboard: motherboard && [motherboard.socket, motherboard.chipset, motherboard.form_factor],
-    gpu: gpu && [gpu.memory_size && `${gpu.memory_size} ГБ`, gpu.memory_type],
-    ram: ram && [ram.type, ram.speed && `${ram.speed} МТ/с`],
-    ssd: ssd && [ssd.form_factor, ssd.nvme && 'NVMe'],
-    psu: psu && [psu.power && `${psu.power} Вт`, psu.certification],
-    case: pcCase && [pcCase.case_type, pcCase.motherboard_form_factor],
-    cpu_cooler: cpu_cooler && [cpu_cooler.cooler_type, cpu_cooler.max_tdp_w && `${cpu_cooler.max_tdp_w} Вт`,
-      cpu_cooler.radiator_size_mm && `Радіатор ${cpu_cooler.radiator_size_mm} мм`],
-    case_fan: case_fan && [case_fan.fan_size_mm && `${case_fan.fan_size_mm} мм`, case_fan.fan_connector,
-      case_fan.max_rpm && `${case_fan.max_rpm} об/хв`],
-  }
-  return values[type]?.filter(Boolean).join(' · ')
-}
 
 export type ConfigurationPatch = Partial<Record<`${ComponentType}_id`, number>>
 

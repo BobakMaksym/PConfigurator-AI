@@ -9,10 +9,13 @@ import { configurationApi, type Configuration, type ConfigurationSummary } from 
 import { ConfiguratorPanel } from '../features/configurator/ConfiguratorPanel'
 import { useWorkspacePanels } from './useWorkspacePanels'
 
+import { useSession } from '../features/account/useSession'
+
 export function App() {
   const [page, setPage] = useState<'account' | 'workspace'>('workspace')
 
-  const [userId, setUserId] = useState<number | null>(null)
+  const session = useSession()
+  const userId = session.profile?.id
   const [homeVisit, setHomeVisit] = useState(0)
 
   function goHome() {
@@ -20,6 +23,8 @@ export function App() {
     setHomeVisit((visit) => visit + 1)
   }
 
+  if (session.status === 'loading') return <p role="status">Завантаження…</p>
+  if (session.status === 'error') return <div role="alert">Не вдалося завантажити профіль. <button onClick={session.retry}>Спробувати знову</button></div>
   return (
     <div className="app-shell">
       <div className="account-view" hidden={page !== 'account'}>
@@ -29,9 +34,9 @@ export function App() {
             ← До конфігуратора
           </button>
         </header>
-        <AccountPage onSessionChange={setUserId} />
+        <AccountPage profile={session.profile} setProfile={session.setProfile} />
       </div>
-      <Workspace key={`${userId}:${homeVisit}`} visible={page === 'workspace'}
+      <Workspace authenticated={userId !== undefined} key={`${userId}:${homeVisit}`} visible={page === 'workspace'}
         onOpenAccount={() => setPage('account')} onGoHome={goHome} />
     </div>
   )
@@ -46,7 +51,8 @@ function Brand({ onClick }: { onClick: () => void }) {
   )
 }
 
-function Workspace({ visible, onOpenAccount, onGoHome }: {
+function Workspace({ authenticated, visible, onOpenAccount, onGoHome }: {
+  authenticated: boolean
   visible: boolean
   onOpenAccount: () => void
   onGoHome: () => void
@@ -58,7 +64,7 @@ function Workspace({ visible, onOpenAccount, onGoHome }: {
   const [configuration, setConfiguration] = useState<Configuration | null>(null)
   const [deleting, setDeleting] = useState<ConfigurationSummary | null>(null)
   const [renaming, setRenaming] = useState<ConfigurationSummary | null>(null)
-  const saved = useSavedConfigurations()
+  const saved = useSavedConfigurations(authenticated)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)

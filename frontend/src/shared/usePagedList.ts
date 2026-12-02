@@ -22,8 +22,8 @@ export function usePagedList<T>(readPage: (offset: number) => Promise<Page<T>>) 
     pending.current = true
     setLoading(true)
     setError(null)
-    void readPage(offset).then((page) => {
-      if (!active) return
+    void Promise.resolve().then(() => active ? readPage(offset) : undefined).then((page) => {
+      if (!active || !page) return
       setItems((previous) => offset === 0 ? page.items : [...previous, ...page.items])
       setNext(page.nextOffset)
       request.onLoaded?.()

@@ -1,7 +1,8 @@
+import { encodeFilters, type FacetSelection } from './facet-fields'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../../shared/api'
 import type { ComponentType } from '../configurator/configuration-api'
-import { CatalogFacets, type FacetSelection } from './CatalogFacets'
+import { CatalogFacets } from './CatalogFacets'
 import type { ComponentFacets, ComponentSearchResult, createComponentSearchCache } from './component-search-api'
 
 const pageSize = 20
@@ -36,10 +37,7 @@ export function ComponentSearch({ category, configId, currentId, open, disabled,
   const requestCriteria = useMemo(() => ({
     query: searchQuery || undefined,
     configuration_id: compatible ? configId : undefined,
-    filters: Object.fromEntries(Object.entries(filters).map(([field, value]) =>
-      field === 'supported_ram_types' || field === 'supported_sockets' ? [`${field}__in`, [String(value)]]
-        : field === 'fans_total_count' ? ['fans_total_count__gte', value] : [field, value],
-    )),
+    filters: encodeFilters(filters),
   }), [searchQuery, compatible, configId, filters])
 
   useEffect(() => {
