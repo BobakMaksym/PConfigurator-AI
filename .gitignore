@@ -20,5 +20,6 @@ tests
 README*
 readme*
 memory-bank
+scrapers-and-converters
 
 .env
